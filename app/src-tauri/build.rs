@@ -1,3 +1,5 @@
+// 이름 변경(0.6.4): 환경변수 FREEAIHUB_*와 빌드 cfg freeaihub_*는
+// 기존 빌드·사용자 호환성을 위해 옛 이름을 유지한다.
 fn main() {
     // 평가 문항 내장 게이트(0.6.2): eval_questions*.json 12개는
     // 개발(debug_assertions)·시험(cfg(test)) 빌드에만 include_str!로
@@ -38,7 +40,7 @@ fn main() {
         }
     }
     // AppManifest 기본값이 permissions/**/*.toml 을 읽으므로
-    // 계약 명령 권한은 permissions/freeaihub.toml 이 단일 기준이다.
+    // 계약 명령 권한은 permissions/pickzero.toml 이 단일 기준이다.
     // 여기에 commands 목록을 또 넣으면 allow-* 권한이 자동 생성돼 중복된다.
     //
     // Tauri 셸은 Windows 타깃에만 포함되므로(Cargo.toml), tauri_build도

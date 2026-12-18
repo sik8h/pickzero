@@ -1,10 +1,10 @@
 # 제3자 고지 (Third-Party Notices)
 
-FreeAIHub 자체 코드와 자체 제작 아이콘은 MIT License(`LICENSE`)로 배포합니다.
+PickZero 자체 코드와 자체 제작 아이콘은 MIT License(`LICENSE`)로 배포합니다.
 아래 구성 요소는 각자의 라이선스가 적용되며, MIT 라이선스의 대상이 아닙니다.
 이 문서는 요약 고지입니다. 각 라이선스의 원문이 우선합니다.
 
-기준 버전: FreeAIHub 0.6.3 (2026-12-18)
+기준 버전: PickZero 0.6.4 (2026-12-18)
 
 ## 1. 임베딩 모델·토크나이저 — Apache License 2.0
 
@@ -15,7 +15,7 @@ FreeAIHub 자체 코드와 자체 제작 아이콘은 MIT License(`LICENSE`)로 
 - 원문·해시·크기: `app/src-tauri/licenses/Apache-2.0.txt`,
   `app/src-tauri/licenses/MODEL_NOTICE.md`,
   설치 폴더의 `licenses/GRANITE_MODEL_LICENSE.txt`
-- `prototype_embeddings.bin`은 FreeAIHub 분야 예시문장의 임베딩 사전계산본으로,
+- `prototype_embeddings.bin`은 PickZero 분야 예시문장의 임베딩 사전계산본으로,
   위 모델로 생성한 파생 데이터입니다. 모델 자체의 권리는 원 권리자에게 있습니다.
 
 Apache-2.0 조건에 따라 재배포 시 라이선스 원문과 저작권·귀속 고지를
@@ -42,7 +42,7 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
   `msvcp140_atomic_wait`, `msvcp140_codecvt_ids`, `vccorlib140`,
   `vcruntime140`, `vcruntime140_1`, `vcruntime140_threads`)
 - 권리자: Microsoft Corporation. 이 DLL들은 오픈소스가 아니며
-  FreeAIHub의 MIT 라이선스가 적용되지 않습니다.
+  PickZero의 MIT 라이선스가 적용되지 않습니다.
 - 재배포 조건(요약): 유효한 Visual Studio 라이선스를 보유한 배포자가
   Microsoft의 재배포 가능 파일 목록·약관에 따라 무수정본을 자기 프로그램과
   함께 배포하는 경우에 한해 허용됩니다. DLL 단독 재배포나 수정본 배포는
@@ -110,6 +110,6 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
 ## 7. 업체명·상표
 
 앱과 문서에 등장하는 AI 업체명·모델명·상표는 각 소유자의 자산입니다.
-FreeAIHub는 해당 업체들과 제휴·후원 관계가 없으며, 이름은 연동 대상을
+PickZero는 해당 업체들과 제휴·후원 관계가 없으며, 이름은 연동 대상을
 설명하기 위한 용도로만 사용합니다. 각 업체 API의 이용 조건과 무료 한도는
 업체 약관이 우선합니다.

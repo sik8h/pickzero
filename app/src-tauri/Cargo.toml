@@ -1,16 +1,16 @@
 [package]
-name = "freeaihub"
-version = "0.6.3"
+name = "pickzero"
+version = "0.6.4"
 edition = "2021"
-description = "FreeAIHub - 무료 AI 통합 허브 (Tauri 2 + Rust 코어)"
+description = "PickZero - 무료 AI 통합 허브 (Tauri 2 + Rust 코어)"
 license = "MIT"
 
 [lib]
-name = "freeaihub_lib"
+name = "pickzero_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "freeaihub"
+name = "pickzero"
 path = "src/main.rs"
 
 [build-dependencies]

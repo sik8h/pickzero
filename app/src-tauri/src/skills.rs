@@ -520,7 +520,7 @@ mod tests {
         fn new(tag: &str) -> Self {
             let n = SEQ.fetch_add(1, Ordering::SeqCst);
             let dir = std::env::temp_dir().join(format!(
-                "freeaihub-skills-test-{}-{tag}-{n}",
+                "pickzero-skills-test-{}-{tag}-{n}",
                 std::process::id()
             ));
             std::fs::create_dir_all(&dir).unwrap();
@@ -668,7 +668,7 @@ mod tests {
     #[test]
     fn root_validation_errors() {
         assert!(list_skills("").unwrap_err().starts_with("INVALID_INPUT:"));
-        assert!(list_skills("/definitely/not/here/freeaihub")
+        assert!(list_skills("/definitely/not/here/pickzero")
             .unwrap_err()
             .starts_with("SKILL_ROOT_NOT_FOUND:"));
         let tmp = TempDir::new("file-root");

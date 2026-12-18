@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 const chrome = spawn(CHROME, ['--remote-debugging-port=0', '--no-sandbox', '--disable-gpu',
-  '--user-data-dir=' + join(HOME, 'workspace/tmp/freeaihub-062-profile-' + process.pid),
+  '--user-data-dir=' + join(HOME, 'workspace/tmp/pickzero-062-profile-' + process.pid),
   '--window-size=1440,1000', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
 let wsUrl = ''; let chromeErr = '';
 chrome.stderr.on('data', d => { chromeErr += String(d); const m = chromeErr.match(/DevTools listening on (ws:\/\/\S+)/); if (m) wsUrl = m[1]; });

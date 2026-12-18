@@ -561,7 +561,7 @@ impl AppState {
                 return Err(err(
                     "STREAM_LIMIT",
                     format!(
-                        "지금 동시에 진행 중인 전송이 {MAX_CONCURRENT_STREAMS}개입니다. 다른 FreeAIHub 창에서 보낸 전송까지 합친 상한입니다. 하나가 끝난 뒤 다시 보내 주세요."
+                        "지금 동시에 진행 중인 전송이 {MAX_CONCURRENT_STREAMS}개입니다. 다른 PickZero 창에서 보낸 전송까지 합친 상한입니다. 하나가 끝난 뒤 다시 보내 주세요."
                     ),
                 ));
             }

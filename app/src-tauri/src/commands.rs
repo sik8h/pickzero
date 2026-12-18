@@ -166,7 +166,7 @@ pub async fn chat_stream_start(
                 Ok(()) => true,
                 Err(e) => {
                     // emit 실패를 false로 알려 백엔드가 취소·전환 중단하게 한다.
-                    eprintln!("FreeAIHub 스트림 이벤트 전송 실패: {e}");
+                    eprintln!("PickZero 스트림 이벤트 전송 실패: {e}");
                     false
                 }
             },

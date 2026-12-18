@@ -26,7 +26,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const chrome = spawn(CHROME, [
   '--headless', `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1',
   '--window-size=1280,1600', '--hide-scrollbars', '--no-sandbox', '--disable-gpu',
-  '--user-data-dir=' + process.env.HOME + '/workspace/tmp/freeaihub-holdout9-profile',
+  '--user-data-dir=' + process.env.HOME + '/workspace/tmp/pickzero-holdout9-profile',
   'about:blank',
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
 

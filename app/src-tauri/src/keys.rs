@@ -6,6 +6,11 @@
 
 use crate::error::{internal, ApiResult};
 
+/// keyring 서비스명은 이름 변경(0.6.4) 뒤에도 기존 저장 키 유지를 위해
+/// 옛 제품명을 유지한다. 바꾸면 기존 사용자의 저장 키를 찾지 못한다.
+#[cfg(windows)]
+const KEYRING_SERVICE: &str = "FreeAIHub";
+
 #[cfg(not(windows))]
 use std::collections::HashMap;
 #[cfg(not(windows))]
@@ -33,7 +38,7 @@ impl KeyStore {
     pub fn set(&self, provider: &str, key: &str) -> ApiResult<()> {
         #[cfg(windows)]
         {
-            let entry = keyring::Entry::new("FreeAIHub", provider)
+            let entry = keyring::Entry::new(KEYRING_SERVICE, provider)
                 .map_err(|e| internal(format!("자격증명 관리자 열기 실패: {e}")))?;
             entry
                 .set_password(key)
@@ -54,7 +59,7 @@ impl KeyStore {
     pub fn get(&self, provider: &str) -> ApiResult<Option<String>> {
         #[cfg(windows)]
         {
-            let entry = keyring::Entry::new("FreeAIHub", provider)
+            let entry = keyring::Entry::new(KEYRING_SERVICE, provider)
                 .map_err(|e| internal(format!("자격증명 관리자 열기 실패: {e}")))?;
             match entry.get_password() {
                 Ok(key) => Ok(Some(key)),
@@ -75,7 +80,7 @@ impl KeyStore {
     pub fn delete(&self, provider: &str) -> ApiResult<()> {
         #[cfg(windows)]
         {
-            let entry = keyring::Entry::new("FreeAIHub", provider)
+            let entry = keyring::Entry::new(KEYRING_SERVICE, provider)
                 .map_err(|e| internal(format!("자격증명 관리자 열기 실패: {e}")))?;
             match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

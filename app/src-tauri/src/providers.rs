@@ -211,7 +211,7 @@ fn build_defs() -> Vec<ProviderDef> {
             "업체 정보(매니페스트) 파싱에 실패해 안전 폴백 표로 시작했습니다. 전 업체 호출이 차단됩니다. ({})",
             errors.join("; ")
         );
-        eprintln!("FreeAIHub {warning}");
+        eprintln!("PickZero {warning}");
         let _ = WARNING.set(Some(warning));
         return fallback_defs();
     }
@@ -224,7 +224,7 @@ fn build_defs() -> Vec<ProviderDef> {
             "업체 정보(매니페스트) 검증에 실패해 안전 폴백으로 시작했습니다. 전 업체가 조건부로 강제되고 한도는 보수적으로 적용됩니다. ({})",
             errors.join("; ")
         );
-        eprintln!("FreeAIHub {warning}");
+        eprintln!("PickZero {warning}");
         let _ = WARNING.set(Some(warning));
         typed.iter().map(|m| def_from_manifest(m, true)).collect()
     }

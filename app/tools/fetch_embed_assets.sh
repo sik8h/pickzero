@@ -95,7 +95,7 @@ download() { curl -fL --retry 3 --retry-delay 2 -o "$2" "$1"; }
 
 extract_from_zip() { # zipURL zip안경로 목적지
   local tmpzip
-  tmpzip="$(mktemp "${TMPDIR:-/tmp}/freeaihub-ort.XXXXXX.zip")"
+  tmpzip="$(mktemp "${TMPDIR:-/tmp}/pickzero-ort.XXXXXX.zip")"
   download "$1" "$tmpzip"
   if command -v unzip >/dev/null 2>&1; then
     unzip -p "$tmpzip" "$2" > "$3"
@@ -160,7 +160,7 @@ fetch_vc() {
   fi
   echo "VC 런타임 확보 시도: $pkg (미실행 검증 경로)" >&2
   local tmpdir vsix_url
-  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/freeaihub-vc.XXXXXX")"
+  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/pickzero-vc.XXXXXX")"
   download "$channel" "$tmpdir/channel.json"
   vsix_url="$(python3 - "$tmpdir/channel.json" "$pkg" <<'PYEOF'
 import json, sys

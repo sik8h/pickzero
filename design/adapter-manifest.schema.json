@@ -447,7 +447,7 @@
     "resetNote",
     "defaultModel"
   ],
-  "title": "FreeAIHub 어댑터 매니페스트",
+  "title": "PickZero 어댑터 매니페스트",
   "type": "object",
   "version": "1.2.0"
 }

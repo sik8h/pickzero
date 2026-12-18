@@ -9,7 +9,7 @@
         "minHeight": 640,
         "minWidth": 960,
         "resizable": true,
-        "title": "FreeAIHub",
+        "title": "PickZero",
         "width": 1100
       }
     ],
@@ -57,6 +57,6 @@
     ]
   },
   "identifier": "com.freeaihub.app",
-  "productName": "FreeAIHub",
-  "version": "0.6.3"
+  "productName": "PickZero",
+  "version": "0.6.4"
 }

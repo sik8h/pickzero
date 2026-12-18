@@ -1,5 +1,6 @@
 //! IPC 명령의 실제 로직. Tauri 명령(commands.rs)은 얇은 껍데기만 둔다.
 //! 모의 모드: settings.mock_mode(개발자 모드 게이트) 또는
+//! 환경변수 이름은 이름 변경(0.6.4) 뒤에도 호환성을 위해 유지한다.
 //! 환경변수 FREEAIHUB_MOCK=1(개발 빌드이거나 개발자 모드가
 //! 켜진 경우에만 유효, 0.6.2 보안 감사 L1)이면 네트워크 없이
 //! 모의 답변/테스트를 하고, 연결된 것으로 표시하며 한도를 쓰지 않는다.
@@ -38,7 +39,7 @@ pub fn load_manifests() -> (Vec<serde_json::Value>, Option<String>) {
             "업체 정보(매니페스트) 검증에 실패해 안전 폴백으로 시작했습니다. 조건부 업체는 차단되고 한도는 보수적으로 적용됩니다. ({})",
             errors.join("; ")
         );
-        eprintln!("FreeAIHub {warning}");
+        eprintln!("PickZero {warning}");
         (Vec::new(), Some(warning))
     };
     match manifest::bundled_manifests() {
@@ -213,7 +214,7 @@ impl AppState {
                 // 중립 문장 1건으로 엔진 로드+프로토타입 구축+추론 경로를 데운다.
                 let _ = classify::classify("안녕하세요");
                 eprintln!(
-                    "FreeAIHub 분류 모델 워밍업 완료: {}ms (임베딩 사용 가능: {})",
+                    "PickZero 분류 모델 워밍업 완료: {}ms (임베딩 사용 가능: {})",
                     started.elapsed().as_millis(),
                     crate::embed::is_available()
                 );

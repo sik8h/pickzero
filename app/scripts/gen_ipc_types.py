@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FreeAIHub IPC 타입 생성기: Rust 원본 구조체 -> src/ipc.generated.ts (엄격 미러).
+"""PickZero IPC 타입 생성기: Rust 원본 구조체 -> src/ipc.generated.ts (엄격 미러).
 
 사용법:
   python3 app/scripts/gen_ipc_types.py           # 생성 파일 쓰기

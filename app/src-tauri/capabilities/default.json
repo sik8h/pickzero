@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "FreeAIHub main window: core defaults plus contract commands and chat-stream event listen only",
+  "description": "PickZero main window: core defaults plus contract commands and chat-stream event listen only",
   "windows": [
     "main"
   ],

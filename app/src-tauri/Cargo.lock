@@ -1227,8 +1227,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "freeaihub"
-version = "0.6.3"
+name = "pickzero"
+version = "0.6.4"
 dependencies = [
  "chrono",
  "keyring",

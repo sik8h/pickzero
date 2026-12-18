@@ -10,7 +10,7 @@ impl AppState {
                     *guard = loaded;
                 }
             }
-            Err(e) => eprintln!("FreeAIHub MCP 상태 로딩 실패(기본 차단 유지): {e}"),
+            Err(e) => eprintln!("PickZero MCP 상태 로딩 실패(기본 차단 유지): {e}"),
         }
     }
     pub fn onboarding_get(&self) -> ApiResult<Onboarding> {

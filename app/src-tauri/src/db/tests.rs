@@ -28,7 +28,7 @@ fn usage_counter_counts_real_only() {
 #[test]
 fn migration_adds_usage_columns_to_legacy_db() {
     // 1단계 스키마(ts_unix/tokens_est 없음)로 만든 DB를 열면 컬럼이 추가된다.
-    let dir = std::env::temp_dir().join(format!("freeaihub-migration-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pickzero-migration-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("legacy.db");
     let _ = std::fs::remove_file(&path);
@@ -148,7 +148,7 @@ fn usage_since_covers_previous_month_rpm_window() {
 
 fn temp_db_path(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "freeaihub-{tag}-test-{}-{}",
+        "pickzero-{tag}-test-{}-{}",
         std::process::id(),
         now_unix()
     ));

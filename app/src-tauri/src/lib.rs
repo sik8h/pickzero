@@ -1,4 +1,4 @@
-//! FreeAIHub Rust 코어.
+//! PickZero Rust 코어.
 //! 화면(TypeScript)은 표시만 하고, 판단·키·네트워크·파일은 이 코어가 맡는다.
 //! Tauri 셸은 Windows 빌드에만 포함된다(Linux에서는 코어만 빌드·시험).
 
@@ -43,6 +43,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            // DB 파일명은 이름 변경(0.6.4) 뒤에도 기존 데이터 유지를 위해 유지한다.
             let db = db::Db::open(&dir.join("freeaihub.db"))
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
             // 매니페스트는 include_str!로 내장돼 있다(manifest::MANIFEST_JSON).
@@ -92,7 +93,7 @@ pub fn run() {
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
-        eprintln!("FreeAIHub 실행 실패: {e}");
+        eprintln!("PickZero 실행 실패: {e}");
     }
 }
 
@@ -101,6 +102,6 @@ pub fn run() {
     // 코어 환경에서도 매니페스트 파싱·검증·대조가 되는지 확인한다(실패 시 로그+폴백).
     let _ = service::load_manifests();
     eprintln!(
-        "FreeAIHub 데스크톱 앱은 Windows 빌드 전용입니다. 이 환경에서는 코어 시험(cargo test)만 실행할 수 있습니다."
+        "PickZero 데스크톱 앱은 Windows 빌드 전용입니다. 이 환경에서는 코어 시험(cargo test)만 실행할 수 있습니다."
     );
 }

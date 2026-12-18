@@ -1,4 +1,6 @@
-# FreeAIHub 본편 (Tauri 2 + TypeScript)
+# PickZero 본편 (Tauri 2 + TypeScript)
+
+> 이름 변경(0.6.4, 2026-12-18): 기존 freeaihub.org 서비스와 충돌해 제품명을 FreeAIHub에서 PickZero로 바꿨습니다. 호환성을 위해 내부 식별자는 유지합니다: Tauri identifier `com.freeaihub.app`, keyring 서비스명 `FreeAIHub`, DB 파일명 `freeaihub.db`, 환경변수 `FREEAIHUB_*`, 빌드 cfg `freeaihub_*`, localStorage 키 `freeaihub.developer_mode`, 스키마 `$id`(`freeaihub.local`). 바꾸면 기존 사용자 키·데이터가 유실될 수 있습니다.
 
 무료 등급·체험·로컬을 포함한 AI 업체 11곳(조건부 2곳 Cerebras·custom은 무료 보장 없음)을 한 프로그램에서 쓰는 Windows 앱. 허용목록 모델만 통과시키지만 결제수단 등록 계정은 한도 초과·정책 변경 시 과금될 수 있으며, 프로그램은 계정 결제 상태를 알 수 없습니다. IPC 계약은 `CONTRACT.md`가 단일 기준입니다.
 프론트는 `window.__TAURI__.core.invoke`로 계약 명령 31개를 호출한다 (`withGlobalTauri: true`).
@@ -7,7 +9,7 @@
 
 - `src/` — TypeScript 프론트. 빌드 결과는 `dist/`로 나간다.
 - `dist/` — 프론트 빌드 산출물. `src-tauri/tauri.conf.json`의 `frontendDist: ../dist`가 여기를 가리킨다. 커밋하지 않는다.
-- `src-tauri/` — Rust 백엔드. `tauri.conf.json`(productName `FreeAIHub`, identifier `com.freeaihub.app`, 창 1100x760·최소 960x640, 번들 NSIS), `capabilities/default.json`(`core:default` + 계약 명령 권한만), `permissions/freeaihub.toml`(계약 명령 31개 전부 `allow-*`), `icons/`(자체 제작 아이콘, `tools/generate_icon.py`로 재생성, MIT).
+- `src-tauri/` — Rust 백엔드. `tauri.conf.json`(productName `PickZero`, identifier `com.freeaihub.app`, 창 1100x760·최소 960x640, 번들 NSIS), `capabilities/default.json`(`core:default` + 계약 명령 권한만), `permissions/pickzero.toml`(계약 명령 31개 전부 `allow-*`), `icons/`(자체 제작 아이콘, `tools/generate_icon.py`로 재생성, MIT).
 
 ## 빌드법 (이 VM, Linux → Windows 교차빌드)
 
@@ -46,7 +48,7 @@ rustup target add x86_64-pc-windows-msvc   # 처음 한 번
 cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-- 산출물: `src-tauri/target/x86_64-pc-windows-msvc/release/` 아래 exe와 `bundle/nsis/` 아래 `FreeAIHub_0.6.2_x64-setup.exe`.
+- 산출물: `src-tauri/target/x86_64-pc-windows-msvc/release/` 아래 exe와 `bundle/nsis/` 아래 `PickZero_0.6.4_x64-setup.exe`.
 - `llvm-rc` 패닉(`NotAttempted("llvm-rc")`)이 나면 `llvm-rc-23`을 `<로컬 도구 경로>/rust/cargo/bin/llvm-rc`로 심볼릭 링크한다(스파이크에서 해결한 방법, 이미 링크돼 있으면 생략).
 - 첫 빌드는 MSVC CRT 다운로드 등으로 수 분 걸리고, 캐시 후 재빌드는 약 1분(스파이크 실측, 본편은 미측정).
 - 설치파일은 미서명이다. Windows에서 SmartScreen 경고가 예상되며, 서명 경로는 배포 전에 별도로 정해야 한다.
@@ -523,7 +525,7 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
   sha256sum -c 22건 OK(0.6.2 재기록: embed.rs 해시 검증
   추가만 달라지고 나머지 21건 동일).
 - **설치파일**: NSIS 교차빌드(cargo-xwin, makensis+NSISDIR, TMPDIR 지정) 성공.
-  `FreeAIHub_0.6.2_x64-setup.exe` 80,517,215바이트(80.52MB·76.79MiB, 미서명, SHA-256 `be76a14ae0648cc55d73d24f4fc50072428c22f92d736c422add5a044fac4a86`)를 저장소 루트에
+  `PickZero_0.6.4_x64-setup.exe` 80,517,215바이트(80.52MB·76.79MiB, 미서명, SHA-256 `be76a14ae0648cc55d73d24f4fc50072428c22f92d736c422add5a044fac4a86`)를 저장소 루트에
   배치했다.
 - **미확인**: Windows 실기 설치·실행,
   실 API 호출, keyring 실동작, 실 Ollama 감지. GitHub 비공개

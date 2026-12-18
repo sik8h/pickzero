@@ -250,6 +250,7 @@ const SCREENS: Array<{ id: ScreenId; icon: string; label: string; desc: string; 
 let currentScreen: ScreenId = "home";
 /* 개발자 모드(0.6.0, 기본 꺼짐): 평가·모의 모드·MCP는 켰을 때만 보입니다.
    백엔드 settings에 developer_mode가 있으면 그 값을, 없으면 로컬 저장을 씁니다. */
+/* localStorage 키는 이름 변경(0.6.4) 뒤에도 기존 설정 유지를 위해 옛 값을 유지한다. */
 const DEV_MODE_KEY = "freeaihub.developer_mode";
 let developerMode = (() => {
   try { return localStorage.getItem(DEV_MODE_KEY) === "1"; } catch { return false; }
@@ -2330,7 +2331,7 @@ async function init(): Promise<void> {
       banner.hidden = false;
       banner.textContent = [
         IS_PREVIEW
-          ? "Tauri 백엔드가 연결되지 않아 미리보기 모의로 동작 중입니다. 실제 AI 호출과 키 저장은 하지 않으며, 표시되는 업체·답변·수치는 전부 모의 데이터입니다. 실제 사용은 FreeAIHub 앱으로 실행해 주세요."
+          ? "Tauri 백엔드가 연결되지 않아 미리보기 모의로 동작 중입니다. 실제 AI 호출과 키 저장은 하지 않으며, 표시되는 업체·답변·수치는 전부 모의 데이터입니다. 실제 사용은 PickZero 앱으로 실행해 주세요."
           : "",
         info.manifest_warning ?? "",
       ].filter(Boolean).join(" ");

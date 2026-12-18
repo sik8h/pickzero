@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FreeAIHub IPC 타입·오류 코드 대조 검사 (수동 실행, 빌드 자동생성 아님).
+"""PickZero IPC 타입·오류 코드 대조 검사 (수동 실행, 빌드 자동생성 아님).
 
 사용법: python3 app/scripts/check_ipc_types.py   (어느 폴더에서 실행해도 됨)
 의존성: python3 표준 라이브러리만. 네트워크 없음.

@@ -1,4 +1,6 @@
-# FreeAIHub 1차 본편 IPC 계약 (통합 기준. 변경 시 이 문서·구현·테스트를 함께 갱신)
+# PickZero 1차 본편 IPC 계약 (통합 기준. 변경 시 이 문서·구현·테스트를 함께 갱신)
+
+> 이름 변경(0.6.4, 2026-12-18): 기존 freeaihub.org 서비스와 충돌해 제품명을 FreeAIHub에서 PickZero로 바꿨습니다. 호환성을 위해 내부 식별자는 유지합니다: Tauri identifier `com.freeaihub.app`, keyring 서비스명 `FreeAIHub`, DB 파일명 `freeaihub.db`, 환경변수 `FREEAIHUB_*`, 빌드 cfg `freeaihub_*`, localStorage 키 `freeaihub.developer_mode`, 스키마 `$id`(`freeaihub.local`). 바꾸면 기존 사용자 키·데이터가 유실될 수 있습니다.
 Tauri2+TypeScript, frontendDist=../dist, withGlobalTauri=true, invoke via window.__TAURI__.core.invoke
 명령(전부 snake_case, 성공=데이터, 실패=Err("CODE:한국어메시지")):
 - app_get_info() -> {version, os, mock, manifest_warning?} // manifest_warning은 매니페스트 파싱·검증 실패 시 폴백 경고(정상 시 null)

@@ -3,7 +3,7 @@
     "typescript": "^5.9.3"
   },
   "license": "MIT",
-  "name": "free-ai-hub-frontend",
+  "name": "pickzero-frontend",
   "private": true,
   "scripts": {
     "build": "node -e \"const fs=require('fs'),cp=require('child_process');const mode=process.argv[1]||'prod';fs.rmSync('../dist',{recursive:true,force:true});cp.execFileSync(process.execPath,['node_modules/typescript/bin/tsc','-p','tsconfig.json'],{stdio:'inherit'});for(const f of ['index.html','styles.css'])fs.copyFileSync(f,'../dist/'+f);if(mode==='prod'){for(const f of fs.readdirSync('../dist')){if(f==='mock.js'||f.endsWith('.map'))fs.rmSync('../dist/'+f);else if(f.endsWith('.js')){const p='../dist/'+f;fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/\\/\\/# sourceMappingURL=.*\\n?$/,''));}}if(fs.existsSync('../dist/mock.js'))throw new Error('prod dist에 mock.js가 남아 있습니다');}const files=fs.readdirSync('../dist').sort();const total=files.reduce((a,f)=>a+fs.statSync('../dist/'+f).size,0);console.log('dist 빌드 완료('+mode+'): '+files.join(', ')+' / 총 '+total+'바이트');\" prod",
@@ -11,5 +11,5 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "type": "module",
-  "version": "0.6.3"
+  "version": "0.6.4"
 }

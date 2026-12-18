@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn persisted_state_roundtrip_ignores_unverified_and_unknown_ids() {
-        let dir = std::env::temp_dir().join(format!("freeaihub-mcp-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pickzero-mcp-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("mcp_state.json");
         // 파일 변조 상황: 미검증·미지 ID가 허용으로 적혀 있어도 무시돼야 한다.

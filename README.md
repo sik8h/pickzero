@@ -1,8 +1,10 @@
-# FreeAIHub
+# PickZero
+
+> 이름 변경(0.6.4, 2026-12-18): 기존 freeaihub.org 서비스와 충돌해 제품명을 FreeAIHub에서 PickZero로 바꿨습니다. 호환성을 위해 내부 식별자는 유지합니다: Tauri identifier `com.freeaihub.app`, keyring 서비스명 `FreeAIHub`, DB 파일명 `freeaihub.db`, 환경변수 `FREEAIHUB_*`, 빌드 cfg `freeaihub_*`, localStorage 키 `freeaihub.developer_mode`, 스키마 `$id`(`freeaihub.local`). 바꾸면 기존 사용자 키·데이터가 유실될 수 있습니다.
 
 무료 등급·체험·로컬 AI 업체를 한 프로그램에서 쓰고, 질문의 전문분야를 자동으로 판정해 알맞은 AI로 보내는 Windows 데스크톱 앱입니다.
 
-> **English summary** — FreeAIHub is a Windows desktop app (Tauri 2 + TypeScript + Rust) that brings 11 AI providers — free tiers, trials, and local Ollama — into one place. It automatically classifies each question into one of 24 fields, routes it to a suitable provider, falls back automatically when a provider is unavailable, and can compare several providers side by side. **It does not guarantee free usage:** only allow-listed models pass its cost guard, but an account with a payment method registered can still be charged if limits are exceeded or provider policies change, and the app cannot see your account's billing status. The field classifier scored Top-1 76/79 (96.2%) and Top-3 77/79 (97.5%) on a blind holdout set (see [분류 정확도](#분류-정확도-962의-근거)). Licensed under [MIT](LICENSE).
+> **English summary** — PickZero is a Windows desktop app (Tauri 2 + TypeScript + Rust) that brings 11 AI providers — free tiers, trials, and local Ollama — into one place. It automatically classifies each question into one of 24 fields, routes it to a suitable provider, falls back automatically when a provider is unavailable, and can compare several providers side by side. **It does not guarantee free usage:** only allow-listed models pass its cost guard, but an account with a payment method registered can still be charged if limits are exceeded or provider policies change, and the app cannot see your account's billing status. The field classifier scored Top-1 76/79 (96.2%) and Top-3 77/79 (97.5%) on a blind holdout set (see [분류 정확도](#분류-정확도-962의-근거)). Licensed under [MIT](LICENSE).
 
 ## ⚠️ 과금 고지 (꼭 읽어 주세요)
 
@@ -30,7 +32,7 @@
 
 ## 다운로드·설치
 
-- **다운로드 경로 없음(현재)**: 이 저장소에는 아직 GitHub Release가 없습니다. 현재 소스 버전은 **0.6.3**이지만, 0.6.3 Windows x64 NSIS 설치파일은 빌드 중이며 아직 Release 전이라 다운로드할 수 있는 경로가 없습니다. 이전 0.6.2 설치파일도 Release로 공개된 적이 없어 이 저장소에서 받을 수 없습니다. Release가 공개되기 전까지는 아래 「소스에서 빌드」 절차로 직접 빌드해야 합니다.
+- **다운로드 경로 없음(현재)**: 이 저장소에는 아직 GitHub Release가 없습니다. 현재 소스 버전은 **0.6.4**이지만, 0.6.4 Windows x64 NSIS 설치파일(`PickZero_0.6.4_x64-setup.exe`)은 빌드됐으나 아직 Release 전이라 다운로드할 수 있는 경로가 없습니다. 이전 버전(FreeAIHub 이름의 0.6.3 이하) 설치파일도 Release로 공개된 적이 없어 이 저장소에서 받을 수 없습니다. Release가 공개되기 전까지는 아래 「소스에서 빌드」 절차로 직접 빌드해야 합니다.
 - 설치파일은 **미서명**이라 Windows SmartScreen 경고가 뜰 수 있습니다. 자동업데이트는 아직 없습니다.
 - 분류 3층(트랜스포머 임베딩)용 모델·토크나이저와 onnxruntime이 설치파일에 동봉됩니다. 모델 파일이 없거나 손상되면 3층만 꺼지고 1·2층(키워드·프로토타입 유사도)으로 계속 동작합니다.
 - Windows 실기 설치·실행, 실제 API 키 호출, 키 저장 실동작은 아직 검증되지 않았습니다(미확인).

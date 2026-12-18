@@ -25,7 +25,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 
 const chrome = spawn(CHROME, ['--remote-debugging-port=0', '--no-sandbox', '--disable-gpu',
-  '--user-data-dir=' + join(HOME, 'workspace/tmp/freeaihub-052-profile'),
+  '--user-data-dir=' + join(HOME, 'workspace/tmp/pickzero-052-profile'),
   '--window-size=1280,1000', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
 let wsUrl = '';
 chrome.stderr.on('data', d => {

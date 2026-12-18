@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# FreeAIHub 계약 일치 검사 (0.6.0 레인 E).
+# PickZero 계약 일치 검사 (0.6.0 레인 E).
 #
 # 대조 대상 (하나라도 어긋나면 종료코드 1):
 #   1. lib.rs generate_handler! 등록 명령
 #   2. commands.rs #[tauri::command] 함수
-#   3. permissions/freeaihub.toml commands.allow + identifier(allow-*)
+#   3. permissions/pickzero.toml commands.allow + identifier(allow-*)
 #   4. capabilities/default.json allow-* 권한 (core:* 제외)
 #   5. CONTRACT.md 에 명령명·실제 인자명이 전부 등장하는지
 #   6. 프론트 main.ts invoke("...") 호출 명령 (등록 명령 부분집합인지,
@@ -65,8 +65,8 @@ for fm in re.finditer(
         args.append(pname)
     cmd_fns[name] = args
 
-# 3. permissions/freeaihub.toml
-perm = read(tauri / "permissions" / "freeaihub.toml")
+# 3. permissions/pickzero.toml
+perm = read(tauri / "permissions" / "pickzero.toml")
 perm_cmds = re.findall(r'commands\.allow = \["([a-z_]+)"\]', perm)
 perm_ids = re.findall(r'identifier = "(allow-[a-z-]+)"', perm)
 
