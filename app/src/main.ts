@@ -73,6 +73,9 @@ const esc = (v: unknown): string =>
 const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 let toastTimer = 0;
+/** 홈 질문 초안(0.6.5): 화면 이동 시 소실 방지. 민감 내용이 있을 수 있어
+ * localStorage에 저장하지 않고 이번 실행 메모리에서만 유지합니다. */
+let homeDraft = "";
 function toast(msg: string): void {
   const t = $("toast");
   t.textContent = msg;
@@ -728,6 +731,7 @@ async function renderHome(): Promise<void> {
   <div class="card" id="home-result" style="margin-top:14px" hidden></div>`;
 
   const promptEl = $<HTMLTextAreaElement>("home-prompt");
+  if (homeDraft) { promptEl.value = homeDraft; $("home-count").textContent = `${homeDraft.length.toLocaleString()}자`; }
   const specialtyEl = $<HTMLSelectElement>("home-specialty");
   const bar = $("classify-bar");
   updateConversationBar();
@@ -739,6 +743,7 @@ async function renderHome(): Promise<void> {
   let classifyTimer = 0;
   let lastAutoCode = ""; // 자동 판정 분야(수동 교정 기록의 from_code)
   promptEl.oninput = () => {
+    homeDraft = promptEl.value;
     $("home-count").textContent = `${promptEl.value.length.toLocaleString()}자`;
     window.clearTimeout(classifyTimer);
     const prompt = promptEl.value.trim();
@@ -1357,11 +1362,26 @@ async function renderQuota(): Promise<void> {
 async function renderHistory(): Promise<void> {
   const items = await invoke<HistoryItem[]>("history_list");
   $("screen").innerHTML = `<div class="card">
-    <div class="row"><div><h2>지난 기록 ${items.length}개</h2>
+    <div class="row"><div><h2>지난 기록 <span id="history-count">${items.length}</span>개</h2>
       <p class="muted small">질문 본문은 기본으로 저장하지 않습니다. 분야와 사용한 AI만 표시합니다.
       ${settingsCache.save_body ? "지금은 설정에서 본문 저장이 켜져 있습니다." : ""}</p></div>
-      <button type="button" class="btn btn-danger" id="history-clear" ${items.length ? "" : "disabled"}>기록 전부 삭제</button></div>
-    ${items.length ? items.map((h) => `
+      <span class="row">
+      <button type="button" class="btn btn-ghost" id="history-export" ${items.length ? "" : "disabled"}>마크다운으로 내보내기</button>
+      <button type="button" class="btn btn-danger" id="history-clear" ${items.length ? "" : "disabled"}>기록 전부 삭제</button></span></div>
+    ${items.length ? `<label class="field" for="history-search">기록 검색</label>
+    <input type="search" id="history-search" placeholder="미리보기·분야·모델로 검색" autocomplete="off">
+    <div id="history-list"></div>`
+      : `<div class="empty"><strong>아직 기록이 없습니다.</strong>
+         <p>홈에서 첫 질문을 해 보세요.</p>
+         <button type="button" class="btn btn-primary" id="history-home">홈으로 가기</button></div>`}
+  </div>`;
+  const homeBtn = document.getElementById("history-home");
+  if (homeBtn) homeBtn.onclick = () => { void go("home"); };
+  const listEl = document.getElementById("history-list");
+  const renderList = (rows: HistoryItem[]): void => {
+    if (!listEl) return;
+    $("history-count").textContent = String(rows.length);
+    listEl.innerHTML = rows.length ? rows.map((h) => `
       <div class="history-item">
         <div><strong>${esc(h.preview)}</strong>
           <span class="badge">${esc(specialtyLabel(h.specialty))}</span>
@@ -1370,23 +1390,43 @@ async function renderHistory(): Promise<void> {
         <button type="button" class="btn btn-ghost" data-del-history="${esc(h.id)}"
           aria-label="${esc(h.preview)} 기록 삭제">삭제</button>
       </div>`).join("")
-      : `<div class="empty"><strong>아직 기록이 없습니다.</strong>
-         <p>홈에서 첫 질문을 해 보세요.</p>
-         <button type="button" class="btn btn-primary" id="history-home">홈으로 가기</button></div>`}
-  </div>`;
-  const homeBtn = document.getElementById("history-home");
-  if (homeBtn) homeBtn.onclick = () => { void go("home"); };
-  document.querySelectorAll<HTMLButtonElement>("[data-del-history]").forEach((b) => {
-    b.onclick = async () => {
-      const ok = await confirmModal("이 기록을 지울까요?", "지운 기록은 되돌릴 수 없습니다.", "삭제");
-      if (!ok) return;
-      try {
-        await invoke("history_delete", { id: Number(b.dataset.delHistory) });
-        toast("기록을 삭제했습니다.");
-        await go("history");
-      } catch (e) { toast(friendlyError(e)); }
-    };
-  });
+      : `<div class="empty"><strong>검색 결과가 없습니다.</strong><p>검색어를 바꿔 보세요.</p></div>`;
+    listEl.querySelectorAll<HTMLButtonElement>("[data-del-history]").forEach((b) => {
+      b.onclick = async () => {
+        const ok = await confirmModal("이 기록을 지울까요?", "지운 기록은 되돌릴 수 없습니다.", "삭제");
+        if (!ok) return;
+        try {
+          await invoke("history_delete", { id: Number(b.dataset.delHistory) });
+          toast("기록을 삭제했습니다.");
+          await go("history");
+        } catch (e) { toast(friendlyError(e)); }
+      };
+    });
+  };
+  renderList(items);
+  const searchEl = document.getElementById("history-search") as HTMLInputElement | null;
+  if (searchEl) searchEl.oninput = () => {
+    const q = searchEl.value.trim().toLowerCase();
+    renderList(q ? items.filter((h) =>
+      [h.preview, specialtyLabel(h.specialty), h.model, statusLabel(h.status)]
+        .some((v) => v.toLowerCase().includes(q))) : items);
+  };
+  const exportBtn = document.getElementById("history-export") as HTMLButtonElement | null;
+  if (exportBtn) exportBtn.onclick = () => {
+    // 내보내기는 이 PC에서 파일로만 만들며 어디에도 전송하지 않습니다.
+    const lines = ["# PickZero 지난 기록", "",
+      `내보낸 시각: ${new Date().toLocaleString("ko-KR")} · ${items.length}개`,
+      "질문 본문은 기본으로 저장하지 않으므로 미리보기만 포함됩니다.", ""];
+    for (const h of items) {
+      lines.push(`- ${new Date(h.ts).toLocaleString("ko-KR")} · ${specialtyLabel(h.specialty)} · ${statusLabel(h.status)} · ${h.model}`);
+      lines.push(`  - ${h.preview.replace(/\s+/g, " ")}`);
+    }
+    const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/markdown;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "pickzero-history.md"; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("기록을 마크다운 파일로 내보냈습니다.");
+  };
   $("history-clear").onclick = async () => {
     const ok = await confirmModal("기록을 전부 지울까요?",
       `기록 ${items.length}개가 모두 삭제됩니다. 되돌릴 수 없습니다.`, "전부 삭제");

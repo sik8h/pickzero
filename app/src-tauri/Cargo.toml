@@ -1,6 +1,6 @@
 [package]
 name = "pickzero"
-version = "0.6.4"
+version = "0.6.5"
 edition = "2021"
 description = "PickZero - 무료 AI 통합 허브 (Tauri 2 + Rust 코어)"
 license = "MIT"

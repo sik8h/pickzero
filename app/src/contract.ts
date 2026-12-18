@@ -1,10 +1,10 @@
-// PickZero 프론트 계약 타입·내장 폴백 표 (0.6.4).
+// PickZero 프론트 계약 타입·내장 폴백 표 (0.6.5).
 // 백엔드 IPC 계약 원본은 ../CONTRACT.md입니다. fields IPC가 있으면 그 표를 쓰고,
 // 없으면 아래 내장 24분야 표로 폴백합니다.
 // 이 파일은 화면용 관대 계약입니다(이름 축약·구버전/모의 대비 선택 필드).
 // Rust 구조체의 엄격한 1:1 미러는 ipc.generated.ts(자동 생성)이며,
 // 둘의 드리프트는 app/scripts/check_ipc_types.py가 기계 대조합니다.
-export const APP_VERSION = "0.6.4";
+export const APP_VERSION = "0.6.5";
 
 /* ---------- 계약 타입 ---------- */
 export interface AppInfo { version: string; os: string; mock: boolean; manifest_warning?: string | null }

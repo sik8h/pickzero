@@ -1227,25 +1227,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pickzero"
-version = "0.6.4"
-dependencies = [
- "chrono",
- "keyring",
- "ndarray",
- "ort",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-single-instance",
- "tokenizers",
- "ureq",
-]
-
-[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2779,6 +2760,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
  "siphasher",
+]
+
+[[package]]
+name = "pickzero"
+version = "0.6.5"
+dependencies = [
+ "chrono",
+ "keyring",
+ "ndarray",
+ "ort",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-single-instance",
+ "tokenizers",
+ "ureq",
 ]
 
 [[package]]

@@ -3,6 +3,19 @@
 
 use super::*;
 
+/// 질문 길이 상한(자). 분류·미리보기·전송이 같은 상한을 써서
+/// 거대 붙여넣기가 분류기·임베딩을 오래 붙잡지 않게 한다(0.6.5).
+pub(super) const MAX_PROMPT_CHARS: usize = 100_000;
+
+fn validate_prompt_len(prompt: &str) -> ApiResult<()> {
+    if prompt.chars().count() > MAX_PROMPT_CHARS {
+        return Err(invalid(format!(
+            "질문이 너무 깁니다. {MAX_PROMPT_CHARS}자 이하로 줄여 주세요."
+        )));
+    }
+    Ok(())
+}
+
 /// 일반 전송·스트리밍 공용 준비 결과(prepare_chat).
 struct PreparedChat {
     conversation_id: Option<String>,
@@ -35,6 +48,7 @@ impl AppState {
     }
 
     pub fn classify_prompt(&self, prompt: &str) -> ApiResult<ClassifyResult> {
+        validate_prompt_len(prompt)?;
         if prompt.trim().is_empty() {
             return Err(invalid("질문이 비어 있습니다."));
         }
@@ -73,6 +87,7 @@ impl AppState {
         prompt: &str,
         specialty: Option<&str>,
     ) -> ApiResult<RoutePreviewFull> {
+        validate_prompt_len(prompt)?;
         if prompt.trim().is_empty() {
             return Err(invalid("질문이 비어 있습니다."));
         }
@@ -190,9 +205,7 @@ impl AppState {
         if prompt.is_empty() {
             return Err(invalid("질문이 비어 있습니다."));
         }
-        if prompt.chars().count() > 100_000 {
-            return Err(invalid("질문이 너무 깁니다. 100,000자 이하로 줄여 주세요."));
-        }
+        validate_prompt_len(&prompt)?;
         if let Some(mode) = mode {
             if mode != "auto" && mode != "compare" {
                 return Err(invalid(format!(
@@ -407,9 +420,15 @@ impl AppState {
     pub(super) fn combine_prompt(prompt: &str, attachments: &[Attachment]) -> String {
         let mut combined = prompt.to_string();
         for attachment in attachments {
+            // 첨부 본문(파일·로컬 스킬)이 구분자를 위조해 첨부 밖 지시처럼
+            // 보이게 하지 못하도록 본문 속 구분자 표기를 무력화한다(0.6.5).
+            let body = attachment
+                .text
+                .replace("--- 첨부 파일 시작:", "- - 첨부 파일 시작:")
+                .replace("--- 첨부 파일 끝:", "- - 첨부 파일 끝:");
             combined.push_str(&format!(
                 "\n\n--- 첨부 파일 시작: {} ---\n{}\n--- 첨부 파일 끝: {} ---",
-                attachment.name, attachment.text, attachment.name
+                attachment.name, body, attachment.name
             ));
         }
         combined
