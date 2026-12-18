@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "center": true,
+        "height": 760,
+        "label": "main",
+        "minHeight": 640,
+        "minWidth": 960,
+        "resizable": true,
+        "title": "FreeAIHub",
+        "width": 1100
+      }
+    ],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    }
+  },
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "licenses/Apache-2.0.txt": "licenses/Apache-2.0.txt",
+      "licenses/LICENSE-MIT.txt": "licenses/LICENSE-MIT.txt",
+      "licenses/THIRD_PARTY_NOTICES.md": "licenses/THIRD_PARTY_NOTICES.md",
+      "licenses/MODEL_NOTICE.md": "licenses/MODEL_NOTICE.md",
+      "licenses/ONNX_RUNTIME_MIT_LICENSE.txt": "licenses/ONNX_RUNTIME_MIT_LICENSE.txt",
+      "resources/model/MODEL_LICENSE.txt": "licenses/GRANITE_MODEL_LICENSE.txt",
+      "resources/model/model_quint8_avx2.onnx": "model/model_quint8_avx2.onnx",
+      "resources/model/tokenizer.json": "model/tokenizer.json",
+      "resources/model/prototype_embeddings.bin": "model/prototype_embeddings.bin",
+      "resources/runtime/onnxruntime.dll": "onnxruntime.dll",
+      "resources/runtime/concrt140.dll": "concrt140.dll",
+      "resources/runtime/msvcp140.dll": "msvcp140.dll",
+      "resources/runtime/msvcp140_1.dll": "msvcp140_1.dll",
+      "resources/runtime/msvcp140_2.dll": "msvcp140_2.dll",
+      "resources/runtime/msvcp140_atomic_wait.dll": "msvcp140_atomic_wait.dll",
+      "resources/runtime/msvcp140_codecvt_ids.dll": "msvcp140_codecvt_ids.dll",
+      "resources/runtime/vccorlib140.dll": "vccorlib140.dll",
+      "resources/runtime/vcruntime140.dll": "vcruntime140.dll",
+      "resources/runtime/vcruntime140_1.dll": "vcruntime140_1.dll",
+      "resources/runtime/vcruntime140_threads.dll": "vcruntime140_threads.dll"
+    },
+    "targets": [
+      "nsis"
+    ]
+  },
+  "identifier": "com.freeaihub.app",
+  "productName": "FreeAIHub",
+  "version": "0.6.3"
+}

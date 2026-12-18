@@ -1,0 +1,50 @@
+name: 기능 제안
+description: 새 기능이나 개선을 제안합니다.
+title: "[제안] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        제안해 주셔서 감사합니다. **실제 API 키, 결제 정보, 개인정보는 넣지 마세요.**
+        새 업체 추가 제안이라면 아래 업체 정보를 꼭 채워 주세요.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 문제를 해결하나요?
+      description: 지금 불편한 점이나 불가능한 일을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 제안 내용
+      description: 어떻게 동작하면 좋을지 적어 주세요. 대안이 있다면 함께 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: provider
+    attributes:
+      label: 새 업체 제안인 경우 — 공식 근거
+      description: |
+        업체 공식 문서 링크와 함께 적어 주세요.
+        - 무료 등급·체험 조건과 한도 (공식 페이지 링크)
+        - 결제수단 등록 필요 여부, 한도 초과 시 자동 과금 여부
+        - 학습 데이터 사용·상업 이용 조건
+        - 한국 가입 가능 여부
+      placeholder: 공식 문서 링크와 확인한 날짜를 적어 주세요.
+  - type: dropdown
+    id: area
+    attributes:
+      label: 관련 영역
+      options:
+        - 새 업체 추가
+        - 분야 자동 판정
+        - 자동 전환·동시 비교
+        - 비용가드·과금 경고
+        - Ollama 로컬
+        - 화면·접근성
+        - 문서
+        - 기타
+    validations:
+      required: true

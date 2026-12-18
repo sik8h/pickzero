@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 보안 취약점 신고
+    url: https://github.com/sik8h/free-ai-hub/security/policy
+    about: 보안 취약점은 공개 이슈가 아니라 비공개로 신고해 주세요. (SECURITY.md 참조)
+  - name: 기여 가이드
+    url: https://github.com/sik8h/free-ai-hub/blob/main/CONTRIBUTING.md
+    about: 개발 환경, 지켜야 할 규칙, PR 절차를 먼저 확인해 주세요.

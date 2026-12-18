@@ -1,0 +1,63 @@
+name: 버그 신고
+description: 동작하지 않거나 잘못 동작하는 문제를 신고합니다.
+title: "[버그] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        신고해 주셔서 감사합니다. **실제 API 키, 결제 정보, 개인정보는 절대 넣지 마세요.**
+        로그를 첨부할 때는 키와 개인 식별 정보를 지워 주세요.
+        보안 취약점은 공개 이슈가 아니라 SECURITY.md 절차로 신고해 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: FreeAIHub 버전
+      placeholder: 예) 0.6.3
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 환경
+      placeholder: 예) Windows 11 23H2, 설치파일로 설치 / 소스 빌드
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 무슨 일이 일어났나요?
+      description: 기대한 동작과 실제 동작을 함께 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 절차
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 관련 영역
+      options:
+        - 업체 연결·키 등록
+        - 분야 자동 판정
+        - 자동 전환·동시 비교
+        - 비용가드·과금 경고
+        - Ollama 로컬
+        - 화면·접근성
+        - 설치·실행
+        - 문서
+        - 기타
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그·화면 캡처 (선택)
+      description: 키·개인정보를 지운 뒤 첨부해 주세요. 모의 미리보기 캡처라면 그렇게 표기해 주세요.

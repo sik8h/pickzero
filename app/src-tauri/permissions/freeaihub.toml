@@ -1,0 +1,157 @@
+# FreeAIHub IPC 계약(CONTRACT.md) 명령 권한. 전부 allow, 그 외 명령은 허용하지 않는다.
+# identifier 규칙: allow-<명령의 _를 -로 바꾼 이름> (Tauri 자동생성 규칙과 동일)
+
+[[permission]]
+identifier = "allow-app-get-info"
+description = "Enables the app_get_info command without any pre-configured scope."
+commands.allow = ["app_get_info"]
+
+[[permission]]
+identifier = "allow-fields-list"
+description = "Enables the fields_list command without any pre-configured scope."
+commands.allow = ["fields_list"]
+
+[[permission]]
+identifier = "allow-provider-list"
+description = "Enables the provider_list command without any pre-configured scope."
+commands.allow = ["provider_list"]
+
+[[permission]]
+identifier = "allow-provider-set-key"
+description = "Enables the provider_set_key command without any pre-configured scope."
+commands.allow = ["provider_set_key"]
+
+[[permission]]
+identifier = "allow-provider-delete-key"
+description = "Enables the provider_delete_key command without any pre-configured scope."
+commands.allow = ["provider_delete_key"]
+
+[[permission]]
+identifier = "allow-provider-test"
+description = "Enables the provider_test command without any pre-configured scope."
+commands.allow = ["provider_test"]
+
+[[permission]]
+identifier = "allow-classify"
+description = "Enables the classify command without any pre-configured scope."
+commands.allow = ["classify"]
+
+[[permission]]
+identifier = "allow-route-preview"
+description = "Enables the route_preview command without any pre-configured scope."
+commands.allow = ["route_preview"]
+
+[[permission]]
+identifier = "allow-chat-send"
+description = "Enables the chat_send command without any pre-configured scope."
+commands.allow = ["chat_send"]
+
+[[permission]]
+identifier = "allow-quota-get"
+description = "Enables the quota_get command without any pre-configured scope."
+commands.allow = ["quota_get"]
+
+[[permission]]
+identifier = "allow-history-list"
+description = "Enables the history_list command without any pre-configured scope."
+commands.allow = ["history_list"]
+
+[[permission]]
+identifier = "allow-history-delete"
+description = "Enables the history_delete command without any pre-configured scope."
+commands.allow = ["history_delete"]
+
+[[permission]]
+identifier = "allow-settings-get"
+description = "Enables the settings_get command without any pre-configured scope."
+commands.allow = ["settings_get"]
+
+[[permission]]
+identifier = "allow-settings-set"
+description = "Enables the settings_set command without any pre-configured scope."
+commands.allow = ["settings_set"]
+
+[[permission]]
+identifier = "allow-chat-stream-start"
+description = "Enables the chat_stream_start command without any pre-configured scope."
+commands.allow = ["chat_stream_start"]
+
+[[permission]]
+identifier = "allow-chat-cancel"
+description = "Enables the chat_cancel command without any pre-configured scope."
+commands.allow = ["chat_cancel"]
+
+[[permission]]
+identifier = "allow-sensitive-scan"
+description = "Enables the sensitive_scan command without any pre-configured scope."
+commands.allow = ["sensitive_scan"]
+
+[[permission]]
+identifier = "allow-onboarding-get"
+description = "Enables the onboarding_get command without any pre-configured scope."
+commands.allow = ["onboarding_get"]
+
+[[permission]]
+identifier = "allow-onboarding-set"
+description = "Enables the onboarding_set command without any pre-configured scope."
+commands.allow = ["onboarding_set"]
+
+[[permission]]
+identifier = "allow-eval-run"
+description = "Enables the eval_run command without any pre-configured scope."
+commands.allow = ["eval_run"]
+
+[[permission]]
+identifier = "allow-memory-get"
+description = "Enables the memory_get command without any pre-configured scope."
+commands.allow = ["memory_get"]
+
+[[permission]]
+identifier = "allow-memory-correct"
+description = "Enables the memory_correct command without any pre-configured scope."
+commands.allow = ["memory_correct"]
+
+[[permission]]
+identifier = "allow-memory-delete"
+description = "Enables the memory_delete command without any pre-configured scope."
+commands.allow = ["memory_delete"]
+
+[[permission]]
+identifier = "allow-memory-clear"
+description = "Enables the memory_clear command without any pre-configured scope."
+commands.allow = ["memory_clear"]
+
+[[permission]]
+identifier = "allow-mcp-list"
+description = "Enables the mcp_list command without any pre-configured scope."
+commands.allow = ["mcp_list"]
+
+[[permission]]
+identifier = "allow-mcp-set-allowed"
+description = "Enables the mcp_set_allowed command without any pre-configured scope."
+commands.allow = ["mcp_set_allowed"]
+
+[[permission]]
+identifier = "allow-ollama-detect"
+description = "Enables the ollama_detect command without any pre-configured scope."
+commands.allow = ["ollama_detect"]
+
+[[permission]]
+identifier = "allow-skill-list"
+description = "Enables the skill_list command without any pre-configured scope."
+commands.allow = ["skill_list"]
+
+[[permission]]
+identifier = "allow-skill-read"
+description = "Enables the skill_read command without any pre-configured scope."
+commands.allow = ["skill_read"]
+
+[[permission]]
+identifier = "allow-routing-stats"
+description = "Enables the routing_stats command without any pre-configured scope."
+commands.allow = ["routing_stats"]
+
+[[permission]]
+identifier = "allow-conversation-clear"
+description = "Enables the conversation_clear command without any pre-configured scope."
+commands.allow = ["conversation_clear"]

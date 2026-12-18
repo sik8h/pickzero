@@ -1,0 +1,453 @@
+{
+  "$id": "https://freeaihub.local/schemas/adapter-manifest.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "freeTier": {
+            "const": "conditional"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "defaultEnabled": {
+            "const": false
+          }
+        },
+        "required": [
+          "defaultEnabled"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "freeTier": {
+            "const": "local"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "keyRef": {
+            "const": "none"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "freeTier": {
+              "const": "local"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "preChecks": {
+            "contains": {
+              "const": "model-allowlist"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "freeTier": {
+            "const": "local"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "auth": {
+            "properties": {
+              "type": {
+                "const": "none"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "freeTier": {
+              "const": "local"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "auth": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "api_key",
+                  "login"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "description": "선언형 어댑터 정의 v1.2.0. API 키 원문은 절대 넣지 않는다(keyRef만). 1.2.0: auth(인증 방식)·note·resetNote·defaultModel 필수 추가, 업체 정보 원본 단일화. 근거: design/02_어댑터_비용가드.md",
+  "properties": {
+    "allowModels": {
+      "description": "무료 허용 모델 목록. 정확 일치만 통과(접두사·접미사 계열 규칙 없음)",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "auth": {
+      "additionalProperties": false,
+      "description": "인증 방식. api_key=키 방식, none=로컬(ollama) 전용, login=웹 로그인 세션(자리만 마련, 현행 검증에서 명시 거부)",
+      "properties": {
+        "type": {
+          "enum": [
+            "api_key",
+            "login",
+            "none"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "baseUrl": {
+      "description": "API 주소. {accountId} 같은 자리표시자 허용. 키를 주소에 넣지 않는다",
+      "pattern": "^https?://",
+      "type": "string"
+    },
+    "defaultEnabled": {
+      "default": true,
+      "description": "conditional 업체는 반드시 false여야 한다(allOf 검사)",
+      "type": "boolean"
+    },
+    "defaultModel": {
+      "description": "기본 모델명. 정확 허용목록 업체는 allowModels 안의 모델이어야 하고(코드 검증), custom은 수동 등록이라 빈 문자열 허용",
+      "type": "string"
+    },
+    "denyModelPatterns": {
+      "description": "차단 패턴. 허용보다 우선. 기본값은 전부 차단([\"*\"]) 후 허용목록만 통과",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "denyNote": {
+      "type": "string"
+    },
+    "displayName": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "executor": {
+      "description": "공통 실행기 3종만 허용. 새 실행기는 코드 리뷰 필수",
+      "enum": [
+        "openai-compat",
+        "cohere-chat",
+        "ollama-local"
+      ],
+      "type": "string"
+    },
+    "freeTier": {
+      "description": "always=상시 무료 등급, conditional=조건부(기본 꺼짐, 무료 보장 없음), local=로컬 실행(클라우드 모델 과금 경로 주의)",
+      "enum": [
+        "always",
+        "conditional",
+        "local"
+      ],
+      "type": "string"
+    },
+    "id": {
+      "description": "업체 식별자. 소문자·하이픈",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "type": "string"
+    },
+    "keyRef": {
+      "description": "Credential Manager/DPAPI 보관 이름. 로컬은 none. 키 원문 금지",
+      "pattern": "^([a-z][a-z0-9-]*|none)$",
+      "type": "string"
+    },
+    "keyUrl": {
+      "description": "키 발급 페이지 평문 URL. 로컬은 빈 문자열 허용",
+      "type": "string"
+    },
+    "limits": {
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "monthlyCalls": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "neuronsPerDay": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rpd": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rpm": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tokensPerModel": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tpd": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tpm": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unknown": {
+          "description": "공식 한도 미공개면 true. 보수적 자체 상한을 함께 적는다",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "unknown"
+      ],
+      "type": "object"
+    },
+    "manifestVersion": {
+      "const": "1.2.0",
+      "description": "매니페스트 규격 버전. 현행 1.2.0(auth·note·resetNote·defaultModel 추가)",
+      "type": "string"
+    },
+    "modality": {
+      "description": "작업 종류. 카운터 단위가 달라 채팅 매니페스트를 다른 종류 호출에 재사용 금지",
+      "enum": [
+        "chat",
+        "search",
+        "image",
+        "voice",
+        "video"
+      ],
+      "type": "string"
+    },
+    "note": {
+      "description": "업체 화면 안내문(과금 가능성 등 정직 고지 포함)",
+      "minLength": 1,
+      "type": "string"
+    },
+    "on402": {
+      "const": "disable-provider",
+      "description": "402 결제 필요 시 즉시 비활성, 재시도 금지. 다른 값 불가",
+      "type": "string"
+    },
+    "on429": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "cooldown",
+          "type": "string"
+        },
+        "seconds": {
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "seconds"
+      ],
+      "type": "object"
+    },
+    "preChecks": {
+      "description": "호출 전 검사 코드. model-allowlist는 로컬 외 필수(allOf 검사)",
+      "items": {
+        "enum": [
+          "model-allowlist",
+          "counter-rpm",
+          "counter-rpd",
+          "counter-tpm",
+          "counter-tpd",
+          "counter-monthly",
+          "counter-tokens",
+          "no-paid-fallback-array",
+          "user-confirmed-free-quota-only",
+          "expiry-not-passed",
+          "sensitive-pattern",
+          "step-limit"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "reset": {
+      "enum": [
+        "utc-midnight",
+        "pacific-midnight",
+        "monthly",
+        "none"
+      ],
+      "type": "string"
+    },
+    "resetNote": {
+      "description": "한도 초기화 안내문",
+      "minLength": 1,
+      "type": "string"
+    },
+    "skillScores": {
+      "additionalProperties": {
+        "maximum": 10,
+        "minimum": 0,
+        "type": "number"
+      },
+      "description": "전문분야 강점 점수(0~10). 키는 24분야 코드만 허용(05_분야24_IPC.md). 실측 평가로 교체 예정",
+      "propertyNames": {
+        "enum": [
+          "code:generate",
+          "code:debug",
+          "code:review",
+          "code:explain",
+          "game:design",
+          "game:content",
+          "game:art-prompt",
+          "writing:blog",
+          "writing:devlog",
+          "writing:edit",
+          "research:fact",
+          "research:compare",
+          "research:price",
+          "summary:doc",
+          "summary:meeting",
+          "translate",
+          "math",
+          "data:table",
+          "plan:multi",
+          "qa:knowledge",
+          "qa:quick",
+          "creative:story",
+          "vision:image",
+          "general"
+        ]
+      },
+      "type": "object"
+    },
+    "sourceUrls": {
+      "description": "공식 원문 평문 URL",
+      "items": {
+        "pattern": "^https://",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "verifiedAt": {
+      "description": "공식 원문 확인일(YYYY-MM-DD). 90일 지나면 재확인 경고",
+      "format": "date",
+      "type": "string"
+    },
+    "warnings": {
+      "description": "화면 배지 코드",
+      "items": {
+        "enum": [
+          "free-models-not-for-production",
+          "training-use",
+          "human-review-possible",
+          "commercial-use-prohibited",
+          "experimental-only",
+          "confidential-input-prohibited",
+          "auto-charge-risk",
+          "expiry-90d",
+          "payment-method-required",
+          "korea-signup-unverified",
+          "model-license-check"
+        ],
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "manifestVersion",
+    "id",
+    "displayName",
+    "executor",
+    "modality",
+    "baseUrl",
+    "keyRef",
+    "keyUrl",
+    "freeTier",
+    "allowModels",
+    "denyModelPatterns",
+    "limits",
+    "reset",
+    "preChecks",
+    "on402",
+    "on429",
+    "warnings",
+    "verifiedAt",
+    "auth",
+    "note",
+    "resetNote",
+    "defaultModel"
+  ],
+  "title": "FreeAIHub 어댑터 매니페스트",
+  "type": "object",
+  "version": "1.2.0"
+}

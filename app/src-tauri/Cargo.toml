@@ -1,0 +1,50 @@
+[package]
+name = "freeaihub"
+version = "0.6.3"
+edition = "2021"
+description = "FreeAIHub - 무료 AI 통합 허브 (Tauri 2 + Rust 코어)"
+license = "MIT"
+
+[lib]
+name = "freeaihub_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "freeaihub"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# 분류 3층 트랜스포머 임베딩(0.5.0). ort는 load-dynamic이라
+# 빌드 때 ONNX Runtime을 링크하지 않고, 실행 때 설치 폴더의
+# 공식 onnxruntime.dll(1.31.0)을 불러온다(design/10_ort교차빌드_실측.md).
+# DLL이 없거나 손상되면 3층만 꺼지고 앱은 1·2층으로 계속 동작한다.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-31"] }
+ndarray = "0.17"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+# onnxruntime DLL 해시 대조(embed.rs). 자체 SHA-256 구현을 검증된
+# 크레이트로 교체했다. 이미 전이 의존성으로 잠긴 0.11 계열을 쓴다.
+sha2 = "0.11"
+
+# Tauri 데스크톱 셸과 Windows 자격증명 관리자는 Windows 빌드에만 포함한다.
+# (Linux 개발 환경에는 WebKitGTK가 없어 코어만 빌드·시험하고,
+#  Windows 교차 빌드(cargo-xwin)에서 전체 앱이 만들어진다.)
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = [] }
+# 단일 실행: 두 번째 실행은 기존 창을 앞으로 가져오고 종료된다(lib.rs).
+# 공식 플러그인, Apache-2.0 OR MIT.
+tauri-plugin-single-instance = "2"
+# windows-native 필수: keyring 3.x는 기본 기능이 없어 이 기능이 없으면
+# Windows에서도 mock(가짜·비영속) 저장소로 떨어져 키가 재시작 시 사라진다.
+keyring = { version = "3", features = ["windows-native"] }
+
+[profile.release]
+strip = true
+opt-level = "s"
