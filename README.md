@@ -26,11 +26,11 @@
 
 ## 화면
 
-이 공개본은 텍스트 스냅샷이라 바이너리(PNG 캡처·아이콘·`prototype_embeddings.bin`)가 포함되지 않아 화면 캡처 이미지를 싣지 않았습니다. 캡처는 Windows 실기 실화면이 아니라 프론트 빌드 산출물을 헤드리스 크롬으로 렌더링한 **모의 미리보기**(데이터는 모의(mock) 값)이며, Windows 실기 설치·실행 화면은 아직 미확인입니다. 자세한 구분과 재생성 방법은 [`app/screenshots/README.md`](app/screenshots/README.md)를 보세요. 아이콘은 아래 빌드 절의 `generate_icon.py`로 재생성할 수 있습니다.
+이 공개본은 텍스트 스냅샷이라 바이너리(PNG 캡처·아이콘·`prototype_embeddings.bin`)가 포함되지 않아 화면 캡처 이미지를 싣지 않았습니다. 캡처는 Windows 실기 실화면이 아니라 프론트 빌드 산출물을 헤드리스 크롬으로 렌더링한 **모의 미리보기**(데이터는 모의(mock) 값)이며, Windows 실기 설치·실행 화면은 아직 미확인입니다. 자세한 구분과 재생성 방법은 [`app/screenshots/README.md`](app/screenshots/README.md)를 보세요. 아이콘은 아래 「소스에서 빌드」 1번의 `generate_icon.py`로 재생성합니다.
 
-## 설치
+## 다운로드·설치
 
-- 현재 소스 버전: **0.6.3** (오픈소스 준비 정리본). 최신 Windows x64 NSIS 설치파일은 `FreeAIHub_0.6.2_x64-setup.exe`(약 80.52MB)이며, 0.6.3 설치파일은 아직 빌드하지 않았습니다.
+- **다운로드 경로 없음(현재)**: 이 저장소에는 아직 GitHub Release가 없습니다. 현재 소스 버전은 **0.6.3**이지만, 0.6.3 Windows x64 NSIS 설치파일은 빌드 중이며 아직 Release 전이라 다운로드할 수 있는 경로가 없습니다. 이전 0.6.2 설치파일도 Release로 공개된 적이 없어 이 저장소에서 받을 수 없습니다. Release가 공개되기 전까지는 아래 「소스에서 빌드」 절차로 직접 빌드해야 합니다.
 - 설치파일은 **미서명**이라 Windows SmartScreen 경고가 뜰 수 있습니다. 자동업데이트는 아직 없습니다.
 - 분류 3층(트랜스포머 임베딩)용 모델·토크나이저와 onnxruntime이 설치파일에 동봉됩니다. 모델 파일이 없거나 손상되면 3층만 꺼지고 1·2층(키워드·프로토타입 유사도)으로 계속 동작합니다.
 - Windows 실기 설치·실행, 실제 API 키 호출, 키 저장 실동작은 아직 검증되지 않았습니다(미확인).
@@ -40,25 +40,31 @@
 필요한 것: Rust(안정 버전), Node.js, [Tauri 2 사전 요구사항](https://v2.tauri.app/start/prerequisites/)(Windows에서는 WebView2·MSVC 빌드 도구).
 
 ```bash
-# 1. 프론트 빌드 (app/dist/ 생성, 프로덕션 빌드는 모의 번들 제외)
+# 1. 아이콘 재생성 (공개본은 필수 — 아이콘 바이너리 PNG/ICO/ICNS가
+#    포함되지 않았으므로 빌드 명령보다 먼저 실행하세요.
+#    Pillow 필요: pip install Pillow. 아이콘은 외부 이미지·글꼴·상표를
+#    쓰지 않은 자체 제작물(MIT)이며, 기본 출력 app/src-tauri/icons/ 에
+#    전 크기가 생성됩니다)
+python3 app/tools/generate_icon.py
+
+# 2. 프론트 빌드 (app/dist/ 생성, 프로덕션 빌드는 모의 번들 제외)
 cd app/src
 npm install
 npm run build
 cd ../..
 
-# 2. 임베딩 자산 확보 (모델·토크나이저·onnxruntime 다운로드 + 해시 검사,
+# 3. 임베딩 자산 확보 (모델·토크나이저·onnxruntime 다운로드 + 해시 검사,
 #    VC++ 런타임 DLL 10종까지 공식 패키지에서 확보 — --with-vc 필수.
 #    빼면 VC DLL 부족으로 스크립트가 FAIL로 끝납니다)
 bash app/tools/fetch_embed_assets.sh --with-vc
 
-# 3. Windows 앱 빌드 (NSIS 설치파일)
+# 4. Windows 앱 빌드 (NSIS 설치파일)
 cd app
 cargo tauri build --bundles nsis
 ```
 
-- **`prototype_embeddings.bin` 확보**: 프로토타입 임베딩+선형 프로브 사전계산 파일(`app/src-tauri/resources/model/prototype_embeddings.bin`, 1,207,432바이트)은 자체 생성물이라 git 저장소에는 추적 포함(`.gitignore` 예외)돼 있어 일반 클론에서는 이미 있습니다. 위 2번 스크립트는 이 파일을 다운로드하지 않고 SHA-256만 검사합니다.
-- 바이너리가 제외된 사본(예: 텍스트 스냅샷 업로드본)으로 받아 이 파일이 없으면 2번이 모델 등을 받은 뒤 이 파일 검사에서 FAIL로 끝나는 것이 정상적인 중간 상태입니다. 그때는 아래 순서로 재생성한 뒤 2번을 다시 실행해 `결과: OK`를 확인하세요. ① 행렬 생성: `cd app/src-tauri && cargo test --lib write_prototype_embeddings -- --ignored` (모델·토크나이저·onnxruntime이 `resources/`에 있어야 하며, 이 단계만으로는 프로브 구간이 없는 1,170,456바이트 파일이 됩니다) ② 프로브 구간 재작성: `cargo test --lib train_head_demoted_all -- --ignored` (강등 세트+프로토타입으로 프로브를 다시 학습해 파일 뒤쪽에 씁니다. 학습 하네스라 디버그 빌드에서는 오래 걸릴 수 있으니 중간에 끊지 마세요. 출력되는 `HEAD_WEIGHT`가 `classify.rs`의 `HEAD_WEIGHTS`와 다르면 분류기 변경이므로 임의로 교체하지 말고 별도로 검토하세요) ③ `bash app/tools/fetch_embed_assets.sh --with-vc` 재실행으로 해시 일치를 확인합니다. 해시가 고정값과 다르면 동봉본과 다른 파일이므로 그대로 배포하지 마세요.
-- **아이콘 재생성(공개본은 필수)**: 이 공개본에는 아이콘 바이너리(PNG/ICO/ICNS)가 포함되지 않았으므로, Tauri 번들 빌드 전에 Pillow를 설치하고 `python3 app/tools/generate_icon.py`를 실행해 아이콘을 먼저 생성하세요(기본 출력 `app/src-tauri/icons/`, 전 크기 생성). 아이콘은 외부 이미지·글꼴·상표를 쓰지 않은 자체 제작물(MIT)입니다.
+- **`prototype_embeddings.bin` 확보**: 프로토타입 임베딩+선형 프로브 사전계산 파일(`app/src-tauri/resources/model/prototype_embeddings.bin`, 1,207,432바이트)은 자체 생성물이라 git 저장소에는 추적 포함(`.gitignore` 예외)돼 있어 일반 클론에서는 이미 있습니다. 위 3번 스크립트는 이 파일을 다운로드하지 않고 SHA-256만 검사합니다.
+- 바이너리가 제외된 사본(예: 텍스트 스냅샷 업로드본)으로 받아 이 파일이 없으면 3번이 모델 등을 받은 뒤 이 파일 검사에서 FAIL로 끝나는 것이 정상적인 중간 상태입니다. 그때는 아래 순서로 재생성한 뒤 3번을 다시 실행해 `결과: OK`를 확인하세요. ① 행렬 생성: `cd app/src-tauri && cargo test --lib write_prototype_embeddings -- --ignored` (모델·토크나이저·onnxruntime이 `resources/`에 있어야 하며, 이 단계만으로는 프로브 구간이 없는 1,170,456바이트 파일이 됩니다) ② 프로브 구간 재작성: `cargo test --lib train_head_demoted_all -- --ignored` (강등 세트+프로토타입으로 프로브를 다시 학습해 파일 뒤쪽에 씁니다. 학습 하네스라 디버그 빌드에서는 오래 걸릴 수 있으니 중간에 끊지 마세요. 출력되는 `HEAD_WEIGHT`가 `classify.rs`의 `HEAD_WEIGHTS`와 다르면 분류기 변경이므로 임의로 교체하지 말고 별도로 검토하세요) ③ `bash app/tools/fetch_embed_assets.sh --with-vc` 재실행으로 해시 일치를 확인합니다. 해시가 고정값과 다르면 동봉본과 다른 파일이므로 그대로 배포하지 마세요.
 
 - Linux에서는 Rust 코어만 빌드·시험됩니다(`cargo test`). Windows 설치파일 교차빌드 절차와 주의사항은 [`app/README.md`](app/README.md)에 있습니다.
 - IPC 계약의 단일 기준은 [`app/CONTRACT.md`](app/CONTRACT.md)입니다. 구조 요약은 [`design/현재구조.md`](design/현재구조.md)를 보세요.
@@ -91,6 +97,14 @@ design/         설계 문서와 현재 구조 요약
 - 기여 방법: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - 보안 취약점 신고: [`SECURITY.md`](SECURITY.md) (공개 이슈에 키·개인정보를 올리지 마세요)
 - 행동 강령: [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+
+## 공개본 구성 안내
+
+이 공개본은 소스 중심 구성이라 아래 항목은 포함되지 않습니다.
+
+- **평가 문항**: 블라인드 판정 가치를 지키기 위해 평가·홀드아웃 문항과 후보·게이트 파일을 넣지 않았습니다. 그래서 이 공개본에서 평가를 실행하면 전 세트 수치가 0으로 표시되고, 문항 의존 시험은 빈 목록 기준으로 통과합니다. 위 분류 정확도 수치는 문항이 포함된 트리에서 측정한 기록이라 이 공개본에서는 재현할 수 없습니다.
+- **바이너리**: 화면 캡처 PNG, 아이콘 PNG/ICO/ICNS, `prototype_embeddings.bin`은 포함되지 않았습니다. 아이콘은 위 「소스에서 빌드」 1번, 캡처 재생성은 [`app/screenshots/README.md`](app/screenshots/README.md), `prototype_embeddings.bin` 확보·재생성은 위 빌드 절을 보세요.
+- **CI 워크플로**: `.github/workflows/ci.yml`은 포함되지 않아, 이 공개본을 클론하는 것만으로는 CI가 실행되지 않습니다.
 
 ## 라이선스
 
