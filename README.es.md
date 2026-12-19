@@ -63,7 +63,20 @@ Además, en los ajustes puedes volver a ver el asistente de primer inicio, gesti
 
 ## Pantallas
 
+La interfaz se divide en Inicio (escribir la pregunta y clasificar el campo automáticamente), Conexión de IA (registrar y comprobar claves de proveedores), Límites (usos restantes y cuándo se puede volver a usar), Historial (buscar metadatos y exportar a Markdown), Comparación (enviar la misma pregunta a la vez), Ajustes y Ayuda; al activar el modo desarrollador se añade la pantalla de evaluación. Los textos de la interfaz están solo en coreano.
+
+
 **En la versión pública:** esta versión pública es una instantánea de texto y no incluye binarios (capturas PNG, iconos, `prototype_embeddings.bin`), así que no lleva imágenes de pantalla. Las capturas no son de un Windows real, sino una **vista previa simulada** renderizada con Chrome headless a partir del frontend compilado (con datos simulados), y la instalación y ejecución en un Windows real aún no están confirmadas. La distinción detallada y cómo regenerarlas están en [`app/screenshots/README.md` (en coreano)](app/screenshots/README.md). Los iconos se regeneran con `generate_icon.py`, paso 1 de «Compilar desde el código».
+
+## Ejemplos de uso
+
+Estos son ejemplos del flujo real de uso. El proveedor y el modelo elegidos dependen de las claves registradas, del límite restante y del estado de cada proveedor; no se garantiza que la pregunta vaya a un proveedor concreto.
+
+1. **Probar primero sin claves**: activa el modo desarrollador y el modo simulado en Ajustes y escribe una pregunta en Inicio. Verás una respuesta simulada sin llamar a ninguna IA real, y en el historial aparecerá la insignia «모의 기록» (historial simulado). Las claves reales no se guardan ni se borran.
+2. **Conectar un proveedor**: registra la clave de API del proveedor que quieras usar en la pantalla de conexión de IA. Antes de guardarla debes marcar que no tienes un método de pago registrado o que has comprobado tú mismo el límite de cargo y las alertas (ver el aviso sobre cargos). Ollama local no necesita clave y se detecta automáticamente en `127.0.0.1:11434`.
+3. **Preguntar con clasificación automática**: si escribes en Inicio, por ejemplo, «Explica por qué este código de Python da un error de índice y cómo corregirlo», la app clasifica el campo (por ejemplo, corrección de errores) y lo envía a un proveedor adecuado. Si ese proveedor está bloqueado por límite o error, puede pasar automáticamente al siguiente candidato (excepto proveedores condicionales); en ese caso la pregunta y la conversación anterior también se envían al siguiente proveedor.
+4. **Comparar y guardar respuestas**: escribe la misma pregunta en Comparación y envíala con Ctrl+Enter para ver lado a lado las respuestas de varios proveedores conectados (los que no se pueden llamar quedan fuera y los condicionales se incluyen tras confirmación). Puedes guardar la respuesta que prefieras como archivo Markdown. La pregunta se envía a varios proveedores a la vez, así que no incluyas secretos ni datos personales.
+5. **Revisar el historial**: en Historial puedes buscar por campo, proveedor, modelo y estado, y exportar a Markdown. Por defecto no se guarda el texto de preguntas y respuestas, así que el archivo exportado tampoco lo contiene.
 
 ## Descarga e instalación: estado actual
 
