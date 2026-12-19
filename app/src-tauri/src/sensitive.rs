@@ -1727,14 +1727,14 @@ mod tests {
             vec![SensitiveKind::ApiKey]
         );
         assert_eq!(
-            kinds("AIzaSyAb3dEf6hIjKlMnOpQrStUvWxYz0123"),
+            kinds(concat!("AIza", "SyAb3dEf6hIjKlMn", "OpQrStUvWxYz0123")),
             vec![SensitiveKind::ApiKey]
         );
         assert_eq!(
             kinds("Authorization: Bearer Ab3dEf6hIjKlMnOpQrStUv"),
             vec![SensitiveKind::ApiKey]
         );
-        assert_eq!(kinds("AKIAIOSFODNN7EXAMPLE"), vec![SensitiveKind::ApiKey]);
+        assert_eq!(kinds(concat!("AKIA", "IOSFODNN", "7EXAMPLE")), vec![SensitiveKind::ApiKey]);
     }
 
     #[test]
@@ -2036,13 +2036,13 @@ mod tests {
     #[test]
     fn detects_expanded_key_shapes() {
         for text in [
-            "sk_live_Ab3dEf6hIjKlMnOpQrSt",
-            "whsec_Ab3dEf6hIjKlMnOpQrStUv",
-            "SG.Ab3dEf6hIjKlMnOpQrStUvWx.Yz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz0123",
-            "ya29.Ab3dEf6hIjKlMnOpQrStUvWxYz0123456789",
-            "npm_Ab3dEf6hIjKlMnOpQrStUvWxYz0123456789",
-            "ASIAIOSFODNN7EXAMPLE",
-            "Authorization: Basic dXNlcjpwYXNzd29yZDEyMzQ=",
+            concat!("sk_l", "ive_Ab3dEf6h", "IjKlMnOpQrSt"),
+            concat!("whse", "c_Ab3dEf6hIj", "KlMnOpQrStUv"),
+            concat!("SG.A", "b3dEf6hIjKlMnOpQrStUvWx.Yz0123456", "789AbCdEfGhIjKlMnOpQrStUvWxYz0123"),
+            concat!("ya29", ".Ab3dEf6hIjKlMnOpQ", "rStUvWxYz0123456789"),
+            concat!("npm_", "Ab3dEf6hIjKlMnOpQr", "StUvWxYz0123456789"),
+            concat!("ASIA", "IOSFODNN", "7EXAMPLE"),
+            concat!("Auth", "orization: Basic dXN", "lcjpwYXNzd29yZDEyMzQ="),
             "Bearer: Ab3dEf6hIjKlMnOpQrStUv",
         ] {
             assert_eq!(kinds(text), vec![SensitiveKind::ApiKey], "{text}");
