@@ -2,55 +2,11 @@
 // 사전: cd ../src && npm run build:dev (prod dist에는 mock.js가 없어 미리보기가 안 됨).
 // dist를 로컬로 서빙해 전 화면 × 데스크톱/모바일 × 라이트/다크 × reduced-motion을 실측하고
 // 대표 캡처를 screenshots/*-062.png 로 저장한다. 실제 AI 호출·키 저장은 하지 않는다(모의).
-import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
-
-const HOME = process.env.HOME;
-const DIST = join(HOME, 'workspace/free-ai-hub/app/dist');
-const SHOTS = join(HOME, 'workspace/free-ai-hub/app/screenshots');
-const CHROME = join(HOME, '.cache/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-linux64/chrome-headless-shell');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
-const server = createServer(async (req, res) => {
-  const name = (req.url === '/' ? 'index.html' : req.url.split('?')[0].slice(1)) || 'index.html';
-  try {
-    const body = await readFile(join(DIST, name));
-    res.writeHead(200, { 'content-type': types[extname(name)] ?? 'application/octet-stream' });
-    res.end(body);
-  } catch { res.writeHead(404); res.end(); }
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const port = server.address().port;
-const chrome = spawn(CHROME, ['--remote-debugging-port=0', '--no-sandbox', '--disable-gpu',
-  '--user-data-dir=' + join(HOME, 'workspace/tmp/pickzero-062-profile-' + process.pid),
-  '--window-size=1440,1000', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
-let wsUrl = ''; let chromeErr = '';
-chrome.stderr.on('data', d => { chromeErr += String(d); const m = chromeErr.match(/DevTools listening on (ws:\/\/\S+)/); if (m) wsUrl = m[1]; });
-for (let i = 0; i < 150 && !wsUrl; i++) await sleep(200);
-if (!wsUrl) { chrome.kill(); server.close(); throw new Error('chrome DevTools ws not found: ' + chromeErr.slice(-400)); }
-const ws = new WebSocket(wsUrl);
-await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
-let seq = 0; const pending = new Map();
-ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
-const bsend = (method, params = {}) => new Promise(res => { const id = ++seq; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
-const created = await bsend('Target.createTarget', { url: 'about:blank' });
-const attached = await bsend('Target.attachToTarget', { targetId: created.result.targetId, flatten: true });
-const sessionId = attached.result.sessionId;
-const send = (method, params = {}) => new Promise(res => { const id = ++seq; pending.set(id, res); ws.send(JSON.stringify({ id, method, params, sessionId })); });
-async function ev(expr) {
-  const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
-  if (m.result?.exceptionDetails) throw new Error(JSON.stringify(m.result.exceptionDetails).slice(0, 600));
-  return m.result?.result?.value;
-}
-async function waitFor(expr, timeout = 15000) {
-  const t0 = Date.now();
-  while (Date.now() - t0 < timeout) { try { if (await ev(expr)) return; } catch { /* 탐색 중 문서 교체 */ } await sleep(150); }
-  throw new Error('waitFor timeout: ' + expr);
-}
-await send('Page.enable'); await send('Runtime.enable');
+import { join } from 'node:path';
+import { SHOTS, failIf, launchCapture, sleep } from './capture_common.mjs';
+const { port, send, ev, waitFor, close } =
+  await launchCapture({ profile: '062', width: 1440, height: 1000 });
 
 const AUDIT = `(() => {
   const vw = document.documentElement.clientWidth;
@@ -173,5 +129,7 @@ await gotoScreen('help', { width: 360, height: 900, scheme: 'light' }); await sh
 const bad = results.filter(r => r.overflowPx !== 0 || r.over.length || r.dupIds.length || r.unnamedButtons || r.unlabeled.length);
 console.log('SUMMARY scenarios=' + results.length + ' bad=' + bad.length +
   ' maxOverflow=' + Math.max(...results.map(r => r.overflowPx)));
-chrome.kill(); server.close();
-if (bad.length) process.exitCode = 2;
+close();
+failIf(bad.map(r => `${r.width} ${r.scheme} ${r.screen} overflow=${r.overflowPx}` +
+  ` over=${r.over.length} dup=${r.dupIds.length} unnamedBtn=${r.unnamedButtons}` +
+  ` unlabeled=${r.unlabeled.length}`), 'A11Y-062');

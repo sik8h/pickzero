@@ -29,8 +29,10 @@
 //! 사전 검증이 불가능하다(가능 범위만 검증하고 정직하게 남긴다).
 //! 프로토타입 762문장 임베딩은 사전계산 파일
 //! `model/prototype_embeddings.bin`(문장 해시 포함)을 동봉해 시작
-//! 계산을 없앴다. 해시가 프로토타입 원본과 다르면 파일은 버리고
-//! 런타임에 다시 계산한다(단일 추론 실측 약 25ms/문장이라 수 초).
+//! 계산을 없앴다. 파일이 아예 없으면 런타임에 다시 계산하고
+//! (단일 추론 실측 약 25ms/문장이라 수 초), 파일이 있는데 기대
+//! 길이·고정 SHA-256·유한값 검사를 통과하지 못하면 변조·손상으로
+//! 보고 3층만 비활성화한다(1·2층은 계속 동작).
 //! 주의: 이 양자화 그래프는 패딩이 CLS 벡터를 흔든다(실측: 패딩
 //! 배치와 단일 추론의 자기 유사도 0.96~0.98). 그래서 프로토타입도
 //! 질의와 같은 단일 추론(패딩 없음)으로 사전계산한다.
@@ -106,16 +108,46 @@ const EXPECTED_TOKENIZER_SHA256: &str =
 /// 파일이 있으면 ORT를 불러오지 않고 3층만 끈다.
 #[cfg(any(windows, test))]
 const EXPECTED_VC_DLL_SHA256: &[(&str, &str)] = &[
-    ("concrt140.dll", "2405355f0a58067b258f8df33c327e3a3d716eaac5a3a5aebb757842d85bd376"),
-    ("msvcp140.dll", "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9"),
-    ("msvcp140_1.dll", "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d"),
-    ("msvcp140_2.dll", "3ea06f0ee098b4823cb79599df3780e7f23cce52c19aac31d2a0d47efe33a5e9"),
-    ("msvcp140_atomic_wait.dll", "640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479"),
-    ("msvcp140_codecvt_ids.dll", "f2069a52880ec885ee7f0511186100eb7fada0411a2b4948fafea7735b878a18"),
-    ("vccorlib140.dll", "19839407c3fdbc824e5bce189bf68ddf8097f12ec28b757797ffa0415c144ddd"),
-    ("vcruntime140.dll", "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066"),
-    ("vcruntime140_1.dll", "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"),
-    ("vcruntime140_threads.dll", "219915cf20822f34d5e7c1fdd4e21ae7f3396881096c51036225fb8f84b47afa"),
+    (
+        "concrt140.dll",
+        "2405355f0a58067b258f8df33c327e3a3d716eaac5a3a5aebb757842d85bd376",
+    ),
+    (
+        "msvcp140.dll",
+        "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9",
+    ),
+    (
+        "msvcp140_1.dll",
+        "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d",
+    ),
+    (
+        "msvcp140_2.dll",
+        "3ea06f0ee098b4823cb79599df3780e7f23cce52c19aac31d2a0d47efe33a5e9",
+    ),
+    (
+        "msvcp140_atomic_wait.dll",
+        "640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479",
+    ),
+    (
+        "msvcp140_codecvt_ids.dll",
+        "f2069a52880ec885ee7f0511186100eb7fada0411a2b4948fafea7735b878a18",
+    ),
+    (
+        "vccorlib140.dll",
+        "19839407c3fdbc824e5bce189bf68ddf8097f12ec28b757797ffa0415c144ddd",
+    ),
+    (
+        "vcruntime140.dll",
+        "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
+    ),
+    (
+        "vcruntime140_1.dll",
+        "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f",
+    ),
+    (
+        "vcruntime140_threads.dll",
+        "219915cf20822f34d5e7c1fdd4e21ae7f3396881096c51036225fb8f84b47afa",
+    ),
 ];
 
 /// 리소스를 찾는 고정 루트들. 환경변수로 경로를 바꿀 수 없다
@@ -165,9 +197,8 @@ fn ort_lib_path() -> Option<PathBuf> {
     find_file(&ort_lib_candidates())
 }
 
-/// 바이트열의 SHA-256(hex, 시험 벡터용). 검증된 `sha2` 크레이트를
+/// 바이트열의 SHA-256(hex). 검증된 `sha2` 크레이트를
 /// 쓴다(자체 구현 제거, 0.6.0). 고정 해시 상수와 대조 동작은 그대로다.
-#[cfg(test)]
 fn sha256_hex(data: &[u8]) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(data)
@@ -213,22 +244,61 @@ fn verify_file_hash(path: &Path, expected_sha256: &str, label: &str) -> Result<(
     Ok(())
 }
 
+#[cfg(test)]
 fn verify_ort_lib(path: &Path, expected_sha256: &str) -> Result<(), String> {
     verify_file_hash(path, expected_sha256, "onnxruntime")
 }
 
-/// 동봉 VC 런타임 DLL 검증(Windows, 0.6.2 L2). ORT 라이브러리와
-/// 같은 폴더(exe 옆)에 있는 파일만 대조한다. 없는 파일은 시스템
-/// 런타임 사용을 막지 않기 위해 건너뛰고, 불일치 파일이 있으면
-/// 오류를 돌려 3층만 끈다. 실행파일 직접 임포트분은 OS 로더가
-/// 먼저 불러올 수 있어 사전 검증 범위 밖이다.
+/// 동봉 VC 런타임 DLL 검증 대상(Windows, 0.6.2 L2). ORT
+/// 라이브러리와 같은 폴더(exe 옆)에 있는 파일만 대조한다. 없는
+/// 파일은 시스템 런타임 사용을 막지 않기 위해 건너뛴다.
+/// 실행파일 직접 임포트분은 OS 로더가 먼저 불러올 수 있어
+/// 사전 검증 범위 밖이다.
 #[cfg(windows)]
-fn verify_vc_dlls(dir: &Path) -> Result<(), String> {
-    for (name, expected) in EXPECTED_VC_DLL_SHA256 {
-        let path = dir.join(name);
-        if path.is_file() {
-            verify_file_hash(&path, expected, "VC 런타임 DLL")?;
+fn vc_dll_hash_jobs(dir: &Path) -> Vec<(PathBuf, &'static str, &'static str)> {
+    EXPECTED_VC_DLL_SHA256
+        .iter()
+        .map(|(name, expected)| (dir.join(name), *expected, "VC 런타임 DLL"))
+        .filter(|(path, _, _)| path.is_file())
+        .collect()
+}
+
+/// 파일 해시들을 병렬로 대조한다(BA2 워밍업 단축). 검증 자체는
+/// 약화하지 않는다: 전부 통과하기 전에는 어느 파일도 로드·파싱하지
+/// 않고, 오류는 입력 순서(ORT→VC→모델→토크나이저) 기준 첫 오류를
+/// 돌려줘 직렬 검증과 같은 실패 판정을 유지한다. 스레드를 못
+/// 띄우면 그 파일만 현재 스레드에서 검증한다.
+fn verify_hashes_parallel(jobs: &[(PathBuf, &str, &str)]) -> Result<(), String> {
+    if jobs.len() <= 1 {
+        for (path, expected, label) in jobs {
+            verify_file_hash(path, expected, label)?;
         }
+        return Ok(());
+    }
+    let results: Vec<Result<(), String>> = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(jobs.len());
+        for (path, expected, label) in jobs {
+            let spawned = std::thread::Builder::new()
+                .name("pickzero-hash-verify".to_string())
+                .spawn_scoped(scope, move || verify_file_hash(path, expected, label));
+            match spawned {
+                Ok(handle) => handles.push(Some(handle)),
+                // 스레드 생성 실패 시 직렬로 검증한다(검증 생략 없음).
+                Err(_) => handles.push(None),
+            }
+        }
+        jobs.iter()
+            .zip(handles)
+            .map(|((path, expected, label), handle)| match handle {
+                Some(handle) => handle
+                    .join()
+                    .unwrap_or_else(|_| Err(format!("{label} 해시 검증 스레드 실패"))),
+                None => verify_file_hash(path, expected, label),
+            })
+            .collect()
+    });
+    for result in results {
+        result?;
     }
     Ok(())
 }
@@ -238,20 +308,28 @@ fn load_engine() -> Result<Engine, String> {
     // 생성 시점에 이 변수를 읽으므로 init_from보다 먼저 둔다.
     std::env::set_var("ORT_DISABLE_TELEMETRY", "1");
     let lib = ort_lib_path().ok_or_else(|| "onnxruntime 라이브러리를 찾지 못함".to_string())?;
-    // 임의 코드 로드를 막기 위해 dlopen 전에 해시부터 대조한다.
-    verify_ort_lib(&lib, EXPECTED_ORT_LIB_SHA256)?;
-    #[cfg(windows)]
-    if let Some(dir) = lib.parent() {
-        verify_vc_dlls(dir)?;
-    }
     let model = find_file(&[&format!("model/{MODEL_FILE}"), MODEL_FILE])
         .ok_or_else(|| "임베딩 모델 파일을 찾지 못함".to_string())?;
     let tokenizer_path = find_file(&[&format!("model/{TOKENIZER_FILE}"), TOKENIZER_FILE])
         .ok_or_else(|| "토크나이저 파일을 찾지 못함".to_string())?;
-    // 모델·토크나이저도 파서 입력이라 로드 전에 해시를 대조한다
-    // (0.6.2 L2). 불일치하면 3층만 꺼지고 앱은 계속 동작한다.
-    verify_file_hash(&model, EXPECTED_MODEL_SHA256, "임베딩 모델")?;
-    verify_file_hash(&tokenizer_path, EXPECTED_TOKENIZER_SHA256, "토크나이저")?;
+    // 임의 코드 로드·파서 입력을 막기 위해 dlopen·파싱 전에 전부
+    // 해시부터 대조한다(0.6.2 L2). 파일끼리 독립이라 병렬로
+    // 검증하되(BA2, 약 144MB 직렬 해시 단축), 전부 통과하기
+    // 전에는 아래 로드·파싱을 시작하지 않는다. 불일치하면
+    // 3층만 꺼지고 앱은 계속 동작한다.
+    let mut jobs: Vec<(PathBuf, &str, &str)> =
+        vec![(lib.clone(), EXPECTED_ORT_LIB_SHA256, "onnxruntime")];
+    #[cfg(windows)]
+    if let Some(dir) = lib.parent() {
+        jobs.extend(vc_dll_hash_jobs(dir));
+    }
+    jobs.push((model.clone(), EXPECTED_MODEL_SHA256, "임베딩 모델"));
+    jobs.push((
+        tokenizer_path.clone(),
+        EXPECTED_TOKENIZER_SHA256,
+        "토크나이저",
+    ));
+    verify_hashes_parallel(&jobs)?;
     let tokenizer = tokenizers::Tokenizer::from_file(&tokenizer_path)
         .map_err(|e| format!("토크나이저 로드 실패: {e}"))?;
     let env = ort::init_from(&lib)
@@ -279,7 +357,7 @@ fn engine() -> Option<&'static Engine> {
         .get_or_init(|| match load_engine() {
             Ok(engine) => Some(engine),
             Err(e) => {
-                eprintln!("임베딩 3층 비활성화: {e}");
+                crate::diag_log(&format!("임베딩 3층 비활성화: {e}"));
                 None
             }
         })
@@ -348,7 +426,7 @@ pub fn embed_batch(texts: &[&str]) -> Option<Vec<Vec<f32>>> {
     let (shape, data) = outputs[0].try_extract_tensor::<f32>().ok()?;
     // last_hidden_state: [batch, seq, EMBED_DIM]. CLS는 각 행의 첫 토큰.
     if shape.len() != 3 || shape[0] as usize != batch || shape[2] as usize != EMBED_DIM {
-        eprintln!("임베딩 출력 형상 예상과 다름: {shape:?}");
+        crate::diag_log(&format!("임베딩 출력 형상 예상과 다름: {shape:?}"));
         return None;
     }
     let stride = shape[1] as usize * EMBED_DIM;
@@ -356,7 +434,7 @@ pub fn embed_batch(texts: &[&str]) -> Option<Vec<Vec<f32>>> {
     for i in 0..batch {
         let cls = &data[i * stride..i * stride + EMBED_DIM];
         let norm = cls.iter().map(|v| (*v as f64).powi(2)).sum::<f64>().sqrt();
-        if norm == 0.0 {
+        if !norm.is_finite() || norm == 0.0 {
             return None;
         }
         out.push(cls.iter().map(|v| (*v as f64 / norm) as f32).collect());
@@ -463,10 +541,44 @@ fn parse_probe_section(bytes: &[u8]) -> Option<ProbeWeights> {
     Some(ProbeWeights { bias, weights })
 }
 
-fn load_precomputed() -> Option<(Vec<Vec<f32>>, Option<ProbeWeights>)> {
-    let path = find_file(&["model/prototype_embeddings.bin", "prototype_embeddings.bin"])?;
-    let bytes = std::fs::read(path).ok()?;
-    if bytes.len() < 24 || &bytes[0..8] != PROTO_MAGIC {
+/// 동봉 프로토타입 사전계산 파일의 기대 SHA-256(소문자 hex).
+/// 출처: `licenses/MODEL_NOTICE.md`·`tools/fetch_embed_assets.sh`
+/// 기록값이며 동봉 파일 실측과 일치함을 확인했다. 파일을
+/// 재생성하면 이 상수와 MODEL_NOTICE·fetch 스크립트를 함께
+/// 갱신해야 3층이 다시 켜진다(모델·토크나이저와 같은 방식).
+const EXPECTED_PROTOTYPE_SHA256: &str =
+    "4c49261f8b86f4d68fb02b6449dca3be836edc91c973135e8260289f4deabb55";
+
+/// 사전계산 파일의 기대 정확 길이(바이트). 행렬만 있는 경우와
+/// 프로브 구간까지 있는 경우 둘만 허용한다.
+fn precomputed_len(with_probe: bool) -> usize {
+    let total: usize = PROTOTYPES.iter().map(|(_, s)| s.len()).sum();
+    let matrix_end = 24 + total * EMBED_DIM * 4;
+    if with_probe {
+        matrix_end + 16 + (PROTOTYPES.len() + PROTOTYPES.len() * EMBED_DIM) * 4
+    } else {
+        matrix_end
+    }
+}
+
+/// 파일을 최대 `cap + 1`바이트까지만 읽는다. 거대 파일로 교체돼도
+/// 전량을 메모리에 올리지 않고, 호출 쪽이 길이 초과로 거부한다.
+fn read_file_capped(path: &Path, cap: usize) -> std::io::Result<Vec<u8>> {
+    let file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    file.take(cap as u64 + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// 사전계산 파일 바이트를 검증·해석한다. 매직·차원·문장수·
+/// 프로토타입 해시가 현재 원본과 같고, 길이가 기대 정확 길이
+/// (행렬만 또는 행렬+프로브)이며, 행렬 전 값이 유한할 때만
+/// 통과한다. 프로브 구간이 손상됐으면 프로브만 끄고 행렬은 쓴다.
+fn parse_precomputed(bytes: &[u8]) -> Option<(Vec<Vec<f32>>, Option<ProbeWeights>)> {
+    if bytes.len() != precomputed_len(false) && bytes.len() != precomputed_len(true) {
+        return None;
+    }
+    if &bytes[0..8] != PROTO_MAGIC {
         return None;
     }
     let read_u32 = |at: usize| -> Option<usize> {
@@ -477,14 +589,10 @@ fn load_precomputed() -> Option<(Vec<Vec<f32>>, Option<ProbeWeights>)> {
     let hash = u64::from_le_bytes(bytes[16..24].try_into().ok()?);
     let total: usize = PROTOTYPES.iter().map(|(_, s)| s.len()).sum();
     if dim != EMBED_DIM || count != total || hash != prototypes_hash() {
-        eprintln!("프로토타입 사전계산 파일이 현재 원본과 달라 런타임 계산으로 대체");
+        crate::diag_log("프로토타입 사전계산 파일이 현재 원본과 달라 3층 비활성화");
         return None;
     }
-    let matrix_end = 24 + count * dim * 4;
-    if bytes.len() < matrix_end {
-        return None;
-    }
-    // 프로브 구간이 없거나 손상됐으면 프로브만 끄고 행렬은 쓴다.
+    let matrix_end = precomputed_len(false);
     let probe = if bytes.len() > matrix_end {
         parse_probe_section(&bytes[matrix_end..])
     } else {
@@ -495,11 +603,44 @@ fn load_precomputed() -> Option<(Vec<Vec<f32>>, Option<ProbeWeights>)> {
         let mut vector = Vec::with_capacity(dim);
         for d in 0..dim {
             let at = 24 + (i * dim + d) * 4;
-            vector.push(f32::from_le_bytes(bytes[at..at + 4].try_into().ok()?));
+            let value = f32::from_le_bytes(bytes[at..at + 4].try_into().ok()?);
+            if !value.is_finite() {
+                return None;
+            }
+            vector.push(value);
         }
         vectors.push(vector);
     }
     Some((vectors, probe))
+}
+
+enum PrecomputedLoad {
+    Loaded(Vec<Vec<f32>>, Option<ProbeWeights>),
+    /// 파일이 없음: 런타임 계산으로 대체한다(공개 트리 등).
+    Missing,
+    /// 파일이 있으나 검증 실패: 3층만 비활성화한다.
+    Invalid,
+}
+
+fn load_precomputed() -> PrecomputedLoad {
+    let Some(path) = find_file(&["model/prototype_embeddings.bin", "prototype_embeddings.bin"])
+    else {
+        return PrecomputedLoad::Missing;
+    };
+    // 기대 정확 길이+1까지만 읽어 거대 파일의 전량 적재를 막는다.
+    let cap = precomputed_len(true);
+    let Ok(bytes) = read_file_capped(&path, cap) else {
+        crate::diag_log("프로토타입 사전계산 파일 읽기 실패, 3층 비활성화");
+        return PrecomputedLoad::Invalid;
+    };
+    if bytes.len() > cap || sha256_hex(&bytes) != EXPECTED_PROTOTYPE_SHA256 {
+        crate::diag_log("프로토타입 사전계산 파일 길이·해시 불일치, 3층 비활성화");
+        return PrecomputedLoad::Invalid;
+    }
+    match parse_precomputed(&bytes) {
+        Some((vectors, probe)) => PrecomputedLoad::Loaded(vectors, probe),
+        None => PrecomputedLoad::Invalid,
+    }
 }
 
 fn prototype_index() -> Option<&'static PrototypeIndex> {
@@ -508,8 +649,12 @@ fn prototype_index() -> Option<&'static PrototypeIndex> {
         .get_or_init(|| {
             let started = Instant::now();
             let (mut vectors, source, probe) = match load_precomputed() {
-                Some((vectors, probe)) => (vectors.into_iter(), "precomputed", probe),
-                None => {
+                PrecomputedLoad::Loaded(vectors, probe) => {
+                    (vectors.into_iter(), "precomputed", probe)
+                }
+                // 파일이 있는데 손상·변조면 3층만 비활성화한다.
+                PrecomputedLoad::Invalid => return None,
+                PrecomputedLoad::Missing => {
                     // 패딩 없는 단일 추론으로 질의 경로와 맞춘다.
                     // 런타임 계산 경로에서는 프로브 가중치가 없어
                     // 프로브 점수만 비운다(헤드가 마스크 증강으로
@@ -536,7 +681,7 @@ fn prototype_index() -> Option<&'static PrototypeIndex> {
                     }
                 }
                 let norm = centroid.iter().map(|v| v * v).sum::<f64>().sqrt();
-                if norm == 0.0 {
+                if !norm.is_finite() || norm == 0.0 {
                     return None;
                 }
                 let sum = centroid.clone();
@@ -664,8 +809,8 @@ pub(crate) fn write_probe_section(bias: &[f32], weights: &[Vec<f32>]) -> Result<
     {
         return Err("프로브 가중치 모양이 분야 수·차원과 다름".to_string());
     }
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("resources/model/prototype_embeddings.bin");
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/model/prototype_embeddings.bin");
     let bytes = std::fs::read(&path).map_err(|e| format!("사전계산 파일 읽기 실패: {e}"))?;
     let total: usize = PROTOTYPES.iter().map(|(_, s)| s.len()).sum();
     let matrix_end = 24 + total * EMBED_DIM * 4;
@@ -759,6 +904,66 @@ fn embedding_scores_for_query(
 mod tests {
     use super::*;
 
+    /// DT2: pid 고정 temp 이름 충돌 방지(pid+나노초+순번).
+    fn unique_test_dir(label: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "freeaihub-embed-{label}-{}-{nanos}-{seq}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// DT2: 환경변수 변이 직렬 잠금. env는 프로세스 전역이라 병렬
+    /// 시험이 서로의 변이를 보면 안 된다. 가드는 이전 값을 복원한다
+    /// (패닉 시에도 Drop으로 복원).
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct EnvGuard {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
+    }
+
+    impl EnvGuard {
+        fn set(vars: &[(&'static str, &std::path::Path)]) -> Self {
+            let lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let saved = vars
+                .iter()
+                .map(|(name, _)| (*name, std::env::var_os(name)))
+                .collect();
+            for (name, value) in vars {
+                std::env::set_var(name, value);
+            }
+            EnvGuard { _lock: lock, saved }
+        }
+
+        fn lock_only() -> Self {
+            let lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            EnvGuard {
+                _lock: lock,
+                saved: Vec::new(),
+            }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            for (name, value) in &self.saved {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+    }
+
     #[test]
     fn engine_loads_and_prototypes_build() {
         assert!(is_available(), "모델·런타임 로드 실패");
@@ -828,6 +1033,8 @@ mod tests {
 
     #[test]
     fn bundled_ort_lib_matches_pinned_hash() {
+        // DT2: env 변이 시험과 직렬화(경로 해석이 env에 흔들리지 않게).
+        let _env = EnvGuard::lock_only();
         let lib = ort_lib_path().expect("동봉 onnxruntime 라이브러리");
         verify_ort_lib(&lib, EXPECTED_ORT_LIB_SHA256)
             .unwrap_or_else(|e| panic!("동봉 라이브러리 해시 대조 실패: {e}"));
@@ -837,8 +1044,8 @@ mod tests {
     fn bundled_model_tokenizer_vc_match_pinned_hashes() {
         // 0.6.2 L2: 동봉 모델·토크나이저·VC DLL 10종이 고정
         // 해시 상수와 일치해야 한다(상수 오타·파일 교체 감지).
-        let model = find_file(&[&format!("model/{MODEL_FILE}"), MODEL_FILE])
-            .expect("동봉 임베딩 모델");
+        let model =
+            find_file(&[&format!("model/{MODEL_FILE}"), MODEL_FILE]).expect("동봉 임베딩 모델");
         verify_file_hash(&model, EXPECTED_MODEL_SHA256, "임베딩 모델").unwrap();
         let tokenizer = find_file(&[&format!("model/{TOKENIZER_FILE}"), TOKENIZER_FILE])
             .expect("동봉 토크나이저");
@@ -853,8 +1060,7 @@ mod tests {
 
     #[test]
     fn tampered_ort_lib_is_rejected() {
-        let dir = std::env::temp_dir().join(format!("freeaihub-embed-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = unique_test_dir("tampered");
         let fake = dir.join("onnxruntime.dll");
         std::fs::write(&fake, b"not the real onnxruntime").unwrap();
         let err = verify_ort_lib(&fake, EXPECTED_ORT_LIB_SHA256)
@@ -867,17 +1073,43 @@ mod tests {
     }
 
     #[test]
+    fn parallel_hash_verify_keeps_first_error_order() {
+        // 병렬 검증(BA2)도 직렬과 같은 첫 오류를 돌려주고,
+        // 전부 맞으면 통과한다.
+        let dir = unique_test_dir("parallel");
+        let a = dir.join("a.bin");
+        let b = dir.join("b.bin");
+        std::fs::write(&a, b"alpha").unwrap();
+        std::fs::write(&b, b"beta").unwrap();
+        let hash_a = sha256_file_hex(&a).unwrap();
+        let hash_b = sha256_file_hex(&b).unwrap();
+        verify_hashes_parallel(&[
+            (a.clone(), hash_a.as_str(), "첫째"),
+            (b.clone(), hash_b.as_str(), "둘째"),
+        ])
+        .unwrap();
+        let err = verify_hashes_parallel(&[
+            (a.clone(), hash_b.as_str(), "첫째"),
+            (b.clone(), hash_a.as_str(), "둘째"),
+        ])
+        .expect_err("둘 다 틀리면 첫 오류");
+        assert!(err.starts_with("첫째 해시 불일치"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn env_vars_cannot_redirect_ort_lib() {
-        let dir = std::env::temp_dir().join(format!("freeaihub-embed-env-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = unique_test_dir("env");
         let fake = dir.join("onnxruntime.dll");
         std::fs::write(&fake, b"evil").unwrap();
-        std::env::set_var("FREEAIHUB_ORT_LIB", &fake);
-        std::env::set_var("FREEAIHUB_RESOURCE_DIR", &dir);
-        let resolved = ort_lib_path();
-        let roots = resource_roots();
-        std::env::remove_var("FREEAIHUB_ORT_LIB");
-        std::env::remove_var("FREEAIHUB_RESOURCE_DIR");
+        // DT2: 직렬 잠금+이전 값 복원 가드 안에서만 env를 바꾼다.
+        let (resolved, roots) = {
+            let _env = EnvGuard::set(&[
+                ("FREEAIHUB_ORT_LIB", fake.as_path()),
+                ("FREEAIHUB_RESOURCE_DIR", dir.as_path()),
+            ]);
+            (ort_lib_path(), resource_roots())
+        };
         let _ = std::fs::remove_dir_all(&dir);
         assert_ne!(resolved.as_deref(), Some(fake.as_path()));
         assert!(
@@ -896,7 +1128,7 @@ mod tests {
     /// 프로토타입 문장을 고치면 이 시험을 다시 돌려 파일을 갱신한다:
     /// `cargo test --lib write_prototype_embeddings -- --ignored`
     #[test]
-    #[ignore]
+    #[ignore = "수동 생성 전용: 임베딩 자산 필요, prototype_embeddings.bin 재생성 시에만 실행"]
     fn write_prototype_embeddings() {
         let mut vectors = Vec::new();
         for (_, sentences) in PROTOTYPES {
@@ -921,9 +1153,7 @@ mod tests {
         // 않는다).
         if let Ok(old) = std::fs::read(&path) {
             let old_matrix_end = 24 + vectors.len() * EMBED_DIM * 4;
-            if old.len() > old_matrix_end
-                && parse_probe_section(&old[old_matrix_end..]).is_some()
-            {
+            if old.len() > old_matrix_end && parse_probe_section(&old[old_matrix_end..]).is_some() {
                 bytes.extend_from_slice(&old[old_matrix_end..]);
             }
         }
@@ -937,7 +1167,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "진단 전용: 임베딩 자산 필요, 배치 효과 수동 측정 시에만 실행"]
     fn diag_batch_effect() {
         let a = "블로그 제목 추천해줘";
         let single = embed(a).unwrap();
@@ -993,13 +1223,102 @@ mod tests {
         assert_eq!(probe.bias.len(), fields);
         assert_eq!(probe.weights.len(), fields);
         assert_eq!(probe.weights[0].len(), EMBED_DIM);
-        assert!(parse_probe_section(&bytes[..bytes.len() - 4]).is_none(), "절단 거부");
+        assert!(
+            parse_probe_section(&bytes[..bytes.len() - 4]).is_none(),
+            "절단 거부"
+        );
         let mut damaged = bytes.clone();
         damaged[0] = b'X';
         assert!(parse_probe_section(&damaged).is_none(), "매직 손상 거부");
         let mut nan = bytes;
         nan[16..20].copy_from_slice(&f32::NAN.to_le_bytes());
         assert!(parse_probe_section(&nan).is_none(), "NaN 거부");
+    }
+
+    fn synthetic_precomputed(matrix_value: f32, with_probe: bool) -> Vec<u8> {
+        let total: usize = PROTOTYPES.iter().map(|(_, s)| s.len()).sum();
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(PROTO_MAGIC);
+        bytes.extend_from_slice(&(EMBED_DIM as u32).to_le_bytes());
+        bytes.extend_from_slice(&(total as u32).to_le_bytes());
+        bytes.extend_from_slice(&prototypes_hash().to_le_bytes());
+        for _ in 0..total * EMBED_DIM {
+            bytes.extend_from_slice(&matrix_value.to_le_bytes());
+        }
+        if with_probe {
+            bytes.extend_from_slice(PROBE_MAGIC);
+            bytes.extend_from_slice(&(PROTOTYPES.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&(EMBED_DIM as u32).to_le_bytes());
+            for _ in 0..PROTOTYPES.len() + PROTOTYPES.len() * EMBED_DIM {
+                bytes.extend_from_slice(&0.001f32.to_le_bytes());
+            }
+        }
+        bytes
+    }
+
+    #[test]
+    fn precomputed_parse_accepts_exact_lengths_and_values() {
+        let total: usize = PROTOTYPES.iter().map(|(_, s)| s.len()).sum();
+        for with_probe in [false, true] {
+            let bytes = synthetic_precomputed(0.25, with_probe);
+            assert_eq!(bytes.len(), precomputed_len(with_probe));
+            let (vectors, probe) = parse_precomputed(&bytes).expect("정상 파일");
+            assert_eq!(vectors.len(), total);
+            assert!(vectors.iter().all(|v| v.len() == EMBED_DIM));
+            // 정상 파일 값은 그대로다(점수 불변의 근거).
+            assert!(vectors.iter().flatten().all(|v| *v == 0.25));
+            assert_eq!(probe.is_some(), with_probe);
+        }
+    }
+
+    #[test]
+    fn precomputed_parse_rejects_giant_truncated_and_non_finite() {
+        let valid = synthetic_precomputed(0.25, true);
+        let mut giant = valid.clone();
+        giant.push(0);
+        assert!(parse_precomputed(&giant).is_none(), "초과 길이 거부");
+        assert!(
+            parse_precomputed(&valid[..valid.len() - 4]).is_none(),
+            "절단 거부"
+        );
+        assert!(parse_precomputed(&[]).is_none(), "빈 파일 거부");
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let bytes = synthetic_precomputed(bad, false);
+            assert!(parse_precomputed(&bytes).is_none(), "{bad} 거부");
+        }
+        // 행렬 한 값만 NaN이어도 거부한다.
+        let mut one_nan = synthetic_precomputed(0.25, false);
+        one_nan[24..28].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert!(parse_precomputed(&one_nan).is_none(), "단일 NaN 거부");
+    }
+
+    #[test]
+    fn read_file_capped_never_reads_beyond_cap_plus_one() {
+        let dir = unique_test_dir("cap");
+        let path = dir.join("prototype_embeddings.bin");
+        std::fs::write(&path, vec![7u8; 1_000_000]).unwrap();
+        let bytes = read_file_capped(&path, 1024).unwrap();
+        assert_eq!(bytes.len(), 1025, "상한+1까지만 읽어 초과를 감지");
+        std::fs::write(&path, b"small").unwrap();
+        assert_eq!(read_file_capped(&path, 1024).unwrap(), b"small");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bundled_prototype_matches_pinned_hash_when_present() {
+        // 공개 트리처럼 파일이 없으면 런타임 계산 경로라 건너뛴다.
+        // 동봉돼 있으면 고정 해시·기대 정확 길이와 일치해야 한다.
+        let Some(path) = find_file(&["model/prototype_embeddings.bin", "prototype_embeddings.bin"])
+        else {
+            return;
+        };
+        verify_file_hash(&path, EXPECTED_PROTOTYPE_SHA256, "프로토타입 사전계산").unwrap();
+        let bytes = read_file_capped(&path, precomputed_len(true)).unwrap();
+        assert_eq!(bytes.len(), precomputed_len(true));
+        let (vectors, probe) = parse_precomputed(&bytes).expect("동봉 파일 해석");
+        let total: usize = PROTOTYPES.iter().map(|(_, s)| s.len()).sum();
+        assert_eq!(vectors.len(), total);
+        assert!(probe.is_some(), "동봉 파일에는 프로브 구간이 있다");
     }
 
     #[test]

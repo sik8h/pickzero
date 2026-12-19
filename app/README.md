@@ -2,14 +2,14 @@
 
 > 이름 변경(0.6.4, 2026-12-18): 기존 freeaihub.org 서비스와 충돌해 제품명을 FreeAIHub에서 PickZero로 바꿨습니다. 호환성을 위해 내부 식별자는 유지합니다: Tauri identifier `com.freeaihub.app`, keyring 서비스명 `FreeAIHub`, DB 파일명 `freeaihub.db`, 환경변수 `FREEAIHUB_*`, 빌드 cfg `freeaihub_*`, localStorage 키 `freeaihub.developer_mode`, 스키마 `$id`(`freeaihub.local`). 바꾸면 기존 사용자 키·데이터가 유실될 수 있습니다.
 
-무료 등급·체험·로컬을 포함한 AI 업체 11곳(조건부 2곳 Cerebras·custom은 무료 보장 없음)을 한 프로그램에서 쓰는 Windows 앱. 허용목록 모델만 통과시키지만 결제수단 등록 계정은 한도 초과·정책 변경 시 과금될 수 있으며, 프로그램은 계정 결제 상태를 알 수 없습니다. IPC 계약은 `CONTRACT.md`가 단일 기준입니다.
-프론트는 `window.__TAURI__.core.invoke`로 계약 명령 31개를 호출한다 (`withGlobalTauri: true`).
+무료 등급·체험·로컬을 포함한 AI 업체 11곳(조건부 2곳 Cerebras·custom은 무료 보장 없음, Cerebras는 결제수단 등록 필요, Ollama 로컬은 키 없음)을 한 프로그램에서 쓰는 Windows 앱. 정확 일치 허용목록 모델만 통과시키지만(패턴형 예외: Ollama 로컬 설치 모델 일반·OpenRouter `:free` 표기 모델·custom은 검증된 무료 모델명 합집합만) 결제수단 등록 계정은 한도 초과·정책 변경 시 과금될 수 있으며, 프로그램은 계정 결제 상태를 알 수 없습니다. IPC 계약은 `CONTRACT.md`가 단일 기준입니다.
+프론트는 `window.__TAURI__.core.invoke`로 계약 명령 34개를 호출한다 (`withGlobalTauri: true`).
 
 ## 구조
 
 - `src/` — TypeScript 프론트. 빌드 결과는 `dist/`로 나간다.
-- `dist/` — 프론트 빌드 산출물. `src-tauri/tauri.conf.json`의 `frontendDist: ../dist`가 여기를 가리킨다. 커밋하지 않는다.
-- `src-tauri/` — Rust 백엔드. `tauri.conf.json`(productName `PickZero`, identifier `com.freeaihub.app`, 창 1100x760·최소 960x640, 번들 NSIS), `capabilities/default.json`(`core:default` + 계약 명령 권한만), `permissions/pickzero.toml`(계약 명령 31개 전부 `allow-*`), `icons/`(자체 제작 아이콘, `tools/generate_icon.py`로 재생성, MIT).
+- `dist/` — 프론트 빌드 산출물. `src-tauri/tauri.conf.json`의 `frontendDist: ../dist`가 여기를 가리킨다. 소스가 아니라 빌드 산출물이므로, 이 트리(공개본 포함)에 사본이 들어 있어도 빌드 전에 `npm run build`로 다시 만들어야 하며 사본을 최신으로 믿으면 안 된다.
+- `src-tauri/` — Rust 백엔드. `tauri.conf.json`(productName `PickZero`, identifier `com.freeaihub.app`, 창 1100x760·최소 720x520, 번들 NSIS), `capabilities/default.json`(계약 명령 34개 `allow-*` + `core:event` listen/unlisten 2종 = 권한 총 36개만, `core:default` 미사용), `permissions/pickzero.toml`(계약 명령 34개 전부 `allow-*`), `icons/`(자체 제작 아이콘, `tools/generate_icon.py`로 재생성, MIT).
 
 ## 빌드법 (이 VM, Linux → Windows 교차빌드)
 
@@ -19,12 +19,12 @@
 
 ```bash
 cd app/src
-npm install   # 처음 한 번
+npm ci        # 처음 한 번 (잠금 파일 그대로 설치. 의존성을 바꿀 때만 npm install)
 npm run build # 프로덕션: tsc + 복사 → ../dist/ (mock.js·소스맵 제외, 설치파일용)
 npm run build:dev # 개발/미리보기: mock.js·소스맵 포함 dist (브라우저 미리보기·캡처용)
 ```
 
-`dist/`가 없으면 Tauri 빌드가 실패한다. 프론트를 고칠 때마다 다시 빌드한다.
+`dist/`가 없으면 Tauri 빌드가 실패한다. `cargo tauri build`의 `beforeBuildCommand`(`npm --prefix src run build`)는 의존성을 설치하지 않으므로, 위 `npm ci`를 먼저 끝내 `app/src/node_modules`를 준비해야 한다. 준비가 없으면 그 단계에서 빌드가 실패한다. 프론트를 고칠 때마다 다시 빌드한다.
 설치파일을 만들 때는 반드시 `npm run build`(프로덕션)로 만든 `dist/`를 쓴다.
 두 명령 모두 `dist/`를 먼저 비우고 다시 만들므로, 개발 빌드 뒤 프로덕션 빌드를
 돌리면 모의 파일이 남지 않는다. 프로덕션 빌드는 `mock.js`가 남아 있으면 실패한다.
@@ -48,22 +48,38 @@ rustup target add x86_64-pc-windows-msvc   # 처음 한 번
 cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-- 산출물: `src-tauri/target/x86_64-pc-windows-msvc/release/` 아래 exe와 `bundle/nsis/` 아래 `PickZero_0.6.4_x64-setup.exe`.
+- 산출물: `src-tauri/target/x86_64-pc-windows-msvc/release/` 아래 exe와 `bundle/nsis/` 아래 `PickZero_<버전>_x64-setup.exe`.
 - `llvm-rc` 패닉(`NotAttempted("llvm-rc")`)이 나면 `llvm-rc-23`을 `<로컬 도구 경로>/rust/cargo/bin/llvm-rc`로 심볼릭 링크한다(스파이크에서 해결한 방법, 이미 링크돼 있으면 생략).
 - 첫 빌드는 MSVC CRT 다운로드 등으로 수 분 걸리고, 캐시 후 재빌드는 약 1분(스파이크 실측, 본편은 미측정).
 - 설치파일은 미서명이다. Windows에서 SmartScreen 경고가 예상되며, 서명 경로는 배포 전에 별도로 정해야 한다.
 - **자동업데이트·서명**: 빈 updater 설정은 0.6.0에서 제거했다(업데이터 플러그인 없음). **실배포·업데이트 서버 연결·서명키 생성은 금지**이며, 도입할 때만 서명키·배포 주소와 함께 다시 넣는다.
 
+## 업데이트·되돌리기·제거와 데이터 백업
+
+- **업데이트**: 자동업데이트는 아직 없습니다. 새 버전은 설치파일을 다시 실행해 덮어 설치하며, 기록·설정은 데이터 폴더의 `freeaihub.db`에 그대로 남습니다. 키 원문은 Windows 자격 증명 관리자(keyring 서비스명 `FreeAIHub`)에 있어 설치·제거와 별개로 관리됩니다.
+- **DB 버전·백업 위치**: 데이터베이스 형식 버전은 현재 **v5**입니다. 새 버전 앱이 형식을 올릴 때는 같은 데이터 폴더에 `freeaihub.db.bak-<이전버전>` 백업을 먼저 남기고(새 백업을 만든 직후에만 방금 만든 것과 버전이 가장 큰 기존 백업 1개를 합쳐 최대 2개까지 남기도록 정리하므로, 그 밖의 시점·패턴 밖 파일·정리 실패 시에는 2개보다 많이 남을 수 있습니다), 백업에 실패하면 형식을 올리지 않고 시작을 중단합니다. 백업은 기록 본문(본문 저장을 켠 경우)을 포함할 수 있는 DB 복사본입니다.
+- **누적 자체 상한 주의**: Cerebras 누적 자체 상한(200만 토큰)의 누적 합계는 이 PC에 보관된 사용 기록 기준이라 데이터베이스 삭제·빈 데이터베이스 복원·다른 PC 사용·400일 지난 기록 자동 정리 뒤에는 줄어들거나 초기화될 수 있습니다. 실제 체험 크레딧 잔액은 업체 화면에서 직접 확인해 주세요.
+- **이전 버전으로 되돌리기 주의**: 이전 버전 앱은 더 새 형식(v5보다 새 버전)의 DB를 열지 않고 거부하며 데이터를 바꾸지 않습니다. 되돌리려면 앱을 모두 종료한 뒤 현재 `freeaihub.db`와 `freeaihub.db-wal`·`freeaihub.db-shm`을 따로 복사해 보관하고, `freeaihub.db-wal`·`freeaihub.db-shm`을 지운 다음 백업 파일(`freeaihub.db.bak-*`)을 `freeaihub.db`로 교체해야 하며, 그 사이 쌓인 기록은 사라집니다. wal/shm을 남긴 채 교체하면 옛 WAL이 교체된 파일에 적용돼 다시 손상될 수 있습니다.
+- **제거**: 프로그램을 제거해도 데이터 폴더와 자격 증명 관리자의 키는 자동으로 지워지지 않을 수 있습니다. 완전히 지우려면 제거 뒤 데이터 폴더(`freeaihub.db`와 `freeaihub.db.bak-*` 백업 포함)와 Windows 자격 증명 관리자의 `FreeAIHub` 항목을 직접 삭제하세요. 앱 안의 기록 전부삭제는 백업 파일까지 지우지 않으므로, 백업에 남은 옛 기록까지 지우려면 백업 파일을 직접 삭제해야 합니다. 제거 마지막 단계에 뜨는 잔류 데이터 안내창은 영어 전용이며 한국어 번역이 없습니다(업데이트·무인 제거 시에는 표시 생략). 안내창은 고지만 하고 아무것도 삭제하지 않습니다.
+
 ## 모의 모드 (mock)
 
 - 계약: `settings_get`/`settings_set`의 `mock_mode`, `app_get_info`의 `mock` 필드로 상태를 확인한다.
-- 백엔드 게이트(0.6.0 독립검토 수정): `mock_mode` 설정은 개발자 모드가 꺼져 있으면 거부되고(`DEVELOPER_MODE_REQUIRED`), 개발자 모드를 끄면 모의 모드도 함께 꺼진다. `eval_run`·`mcp_set_allowed`·`routing_stats`도 개발자 모드 전용이다. `FREEAIHUB_MOCK=1` 환경변수도 릴리스 빌드에서는 개발자 모드가 꺼져 있으면 무효다(0.6.2 보안 감사 L1, 개발 빌드만 단독 허용).
-- 모의 번들 동봉 분리(0.6.2): 프로덕션 빌드(`npm run build`)는 `mock.js`와 소스맵 전부를 `dist/`에서 제외하므로 설치파일에 모의 코드·모의 데이터가 들어가지 않는다. `main.ts`의 동적 import 경로는 남아 있지만 Tauri 백엔드가 있는 설치본에서는 불러오지 않는다. 브라우저 미리보기·캡처처럼 Tauri 없이 모의 백엔드가 필요하면 `npm run build:dev`로 `mock.js` 포함 `dist/`를 만들어 쓰고, 끝나면 프로덕션 빌드로 되돌린다.
+- 개발자 모드 UI 게이트(0.6.0 독립검토 수정, AU2 강등 명시): `mock_mode` 설정은 개발자 모드가 꺼져 있으면 거부되고(`DEVELOPER_MODE_REQUIRED`), 개발자 모드를 끄면 모의 모드도 함께 꺼진다. `eval_run`·`mcp_list`·`mcp_set_allowed`·`routing_stats`도 개발자 모드 전용이다. 다만 개발자 모드 자체를 같은 설정 IPC로 켤 수 있어 자기승인이 가능하므로, 이 게이트는 보안 경계가 아니라 실수·오조작 방지용 표시 게이트다. `FREEAIHUB_MOCK=1` 환경변수도 릴리스 빌드에서는 개발자 모드가 꺼져 있으면 무효다(0.6.2 보안 감사 L1, 개발 빌드만 단독 허용).
+- 모의 번들 동봉 분리(0.6.2): 프로덕션 빌드(`npm run build`)는 `mock.js`와 소스맵 전부를 `dist/`에서 제외하므로 설치파일에 모의 코드·모의 데이터가 들어가지 않는다. `main.ts` 소스에는 미리보기용 동적 import(`import("./mock.js")`)가 있지만, 프로덕션 빌드(`build.mjs`)가 그 참조 자체를 거부 Promise로 치환하고 `mock.js` 참조가 하나라도 남으면 빌드를 실패시키므로, 프로덕션 `dist/`와 설치본에는 동적 import 경로도 모의 코드도 남지 않는다. 브라우저 미리보기·캡처처럼 Tauri 없이 모의 백엔드가 필요하면 `npm run build:dev`로 `mock.js` 포함 `dist/`를 만들어 쓰고, 끝나면 프로덕션 빌드로 되돌린다.
 - 개발자 모드 기능 유지: 설치본에서 개발자 모드를 켜면 모의 모드·MCP 관리·라우팅 통계는 Rust 백엔드가 처리하므로 프론트 모의 번들 없이도 그대로 동작한다. 평가 화면도 열리지만 프로덕션 설치본에는 문항이 없어 문항 없음 상태를 표시한다(아래 평가 문항 분리). 프론트 `src/mock.ts`는 Tauri 없는 미리보기 전용이다.
-- 평가 문항 분리(0.6.2 완료): `eval_questions*.json` 12개(165,354바이트)는 개발(debug_assertions)·시험(cfg(test)) 빌드와 빌드 때 `FREEAIHUB_INCLUDE_EVAL=1`을 명시한 릴리스에서만 `include_str!`로 내장된다(`src-tauri/build.rs` cfg 게이트). 프로덕션 NSIS 빌드는 문항 없이 나가며, 그 설치본에서 개발자 모드 평가 화면은 "평가 문항이 포함돼 있지 않습니다"를 표시한다(합격선 미달 오표시·크래시 없음, 라우팅 통계는 그대로 동작). 문항 파일은 저장소에 그대로 둔다(개발·시험 측정용).
+- 평가 문항 분리(0.6.2 완료): `eval_questions*.json` 12개(165,354바이트)는 개발(debug_assertions)·시험(cfg(test)) 빌드와 빌드 때 `FREEAIHUB_INCLUDE_EVAL=1`을 명시한 릴리스에서만 `include_str!`로 내장된다(`src-tauri/build.rs` cfg 게이트). 프로덕션 NSIS 빌드는 문항 없이 나가며, 그 설치본에서 개발자 모드 평가 화면은 "평가 문항이 포함돼 있지 않습니다"를 표시한다(합격선 미달 오표시·크래시 없음, 라우팅 통계는 그대로 동작). 공개본 기준: 평가문항 파일은 공개본에서 제외했고 원본 트리에만 있다(개발·시험 측정용). 공개본에서는 평가 측정을 그대로 재현할 수 없다.
 - 켜면 실제 업체 API를 호출하지 않고 모의 응답으로 동작한다. `provider_test`도 모의 결과를 돌려준다.
 - 실제 키 없이 화면·분야 판정·자동전환·비교 흐름을 확인할 때 쓴다. **개발·테스트 중 실제 키 호출은 금지**이며, 테스트는 mock/단위시험만 한다.
 - 키는 keyring에 저장하고 원문은 화면·로그·파일에 남기지 않는다. 연결 상태는 `last4`(끝 4자리)만 표시한다.
+- 진단 로그(startup-error.log)는 데이터 폴더(알 수 없으면 임시 폴더의 PickZero 아래)에 새 기록을 붙이며, 256KiB를 넘으면 이전 파일을 .old 1개로 밀어내고 새로 쓰되 .old가 링크이거나 회전에 실패하면 제자리에서 비워 새로 써 .old가 새로 남지 않을 수 있고, 로그 경로 자체가 링크이거나 일반 파일이 아니면 기록을 거부한다. 기록 삭제·전부 삭제로는 진단 로그를 지우지 않는다.
+
+## 웹뷰 하드닝 (CSP·내비게이션·예약키·우클릭)
+
+- **CSP** (`src-tauri/tauri.conf.json`): `default-src 'self'`, `script-src 'self'` + 인라인 테마 초기화 스크립트 1건의 sha256 해시만 허용(`'unsafe-inline'` 없음), `style-src 'self'`(DP2에서 인라인 style 속성 전건을 `styles.css` 클래스로 옮겨 `'unsafe-inline'` 제거; 동적 막대 너비는 `data-bar-pct`+CSSOM으로 적용하는데 CSSOM 변경은 CSP에 막히지 않는다), `img-src 'self' data:`, `font-src 'self'`, `connect-src 'self' ipc: http://ipc.localhost`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`. `check_contract.sh`가 script-src 해시·style-src 고정·인라인 style 0건을 검사한다.
+- **내비게이션 가드**: Rust 플러그인 `on_navigation`이 앱 자체 오리진(포트 없는 `tauri://localhost`, 포트 없는 `http(s)://tauri.localhost`, `about:blank`) 밖 이동을 차단하고, 새 창(`target=_blank`·`window.open`)은 창의 `onNewWindow=deny`가 막는다. 외부 링크를 여는 opener 플러그인은 도입하지 않았다(의존성·권한 추가 없음). 그래서 키 발급·설치 페이지 링크는 주소를 화면에 함께 표시해 사용자가 직접 복사해 열 수 있게 한다.
+- **예약키**: `Ctrl+R`·`Ctrl+Shift+R`·`F5`·`Shift+F5` 새로고침은 메모리 초안·미저장 입력 소실을 막기 위해 차단하고 이유를 토스트로 알린다. `Alt+T`는 토스트 버튼으로 포커스를 옮기는 예약키로, 대화상자가 열려 있는 동안에도 동작하며 글자 입력 칸(텍스트·검색·비밀번호·숫자·날짜 등)·선택 칸·편집 가능 영역(contenteditable)·IME 조합 중에는 동작하지 않는다. 체크 상자·라디오·슬라이더·파일·색상(color)·버튼(button) 입력 칸에 포커스가 있을 때는 동작하고, `Alt+Shift+T`로는 발동하지 않는다.
+- **우클릭 정책**: 입력 칸(`input`·`textarea`·`select`·`contenteditable`) 밖에서는 WebView 기본 메뉴(새로고침·검사 등)를 막아 초안 소실 경로를 닫고, 붙여넣기가 필요한 입력 칸에서는 기본 메뉴를 그대로 둔다.
 
 ## 전체 재조사 반영 (2026-12-17)
 
@@ -141,6 +157,9 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
 캡처는 전부 Windows 실기 실화면이 아니라, `dist/` 프론트를 헤드리스
 크롬으로 렌더링한 이미지다. 데이터는 모의(mock) 미리보기이거나 IPC
 경계에 주입한 값이다. 자세한 구분은 `screenshots/README.md` 참조.
+아래와 이 문서 뒤쪽 버전별 기록에서 파일명으로 거론되는 캡처 8장은
+내부 원본 트리에만 있고 공개본에는 없다. 공개본에서 그 파일을 열어
+보라는 지시가 아니며, 파일이 없는 것이 정상이다.
 
 - `eval-mock-light-050.png`: 모의 미리보기 렌더링(홀드아웃5 모의 5문항).
 - `eval-holdout5-050-injected-render-light.png`: 2026-12-17
@@ -248,7 +267,11 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
 - **Ollama 자동 감지**: 백엔드 명령 `ollama_detect` 구현(계약 명령
   26개). 127.0.0.1:11434 `/api/tags` 조회(타임아웃 2초, 프록시·
   리다이렉트 없음, 외부 호출 없음), `{running,models[],version?,
-  message?,mock}` 반환. 실패는 Err가 아니라 `running:false`+
+  message?,mock}` 반환. (과거 기록 주석: 이후 `cloud_excluded`
+  필드가 추가돼 현재 반환은 `{running,models[],cloud_excluded,
+  version?,message?,mock}`이며, 클라우드 제외 기준도 이름 패턴에
+  원격 표시 필드(`remote_host`·`remote_model` 등)가 더해졌다.
+  현재 계약은 `app/CONTRACT.md`가 정본이다.) 실패는 Err가 아니라 `running:false`+
   사유 메시지, 버전은 `/api/version` best-effort. 모의 모드는
   실제 로컬 호출 없이 `mock:true` 모의 결과. 시험은 파싱 단위시험+
   로컬 모의 HTTP 서버로만 했다(실 Ollama 호출 없음).
@@ -278,13 +301,13 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
 - 분류기: 로직·가중치 무수정. `classify.rs`는 제거된 환경변수
   안내 주석·단언 문구만 갱신해 동결 해시와 달라졌다(동작 변경 없음).
 
-### 오픈소스 공개 전 점검 (2026-12-18, 공개 전환 안 함)
+### 오픈소스 공개 전 점검 (2026-12-18 당시 기록, 이후 공개 완료)
 
 | 항목 | 점검 결과 | 공개 전 조치 |
 |---|---|---|
 | 커밋 기록 | 이 프로젝트는 상위 git에서 추적 파일 0개(작업공간 전체가 ignore), 자체 저장소·커밋 기록 없음 | 새 저장소로 시작하면 과거 기록 유출 없음. 단 작업공간 전체를 공개하면 안 됨 |
 | 비밀값·개인정보 | 텍스트 90개 파일 패턴 스캔: 실키·주민번호·실전화·실이메일 0건. 적중은 전부 시험 픽스처(`sk-test-*` 등)와 example 도메인 | 공개 전 최종 스캔 1회 재실행 권장 |
-| 자체 코드 라이선스 | 0.6.3에서 MIT 확정(루트·app `LICENSE`) | 조치 완료. 공개 전환은 별도 결정 |
+| 자체 코드 라이선스 | 0.6.3에서 MIT 확정(루트·app `LICENSE`) | 조치 완료. 이후 0.6.3에서 공개 완료 |
 | 임베딩 모델·토크나이저 | Apache-2.0, 라이선스 원문·고지 동봉(`licenses/`) | 재배포 가능(고지 유지). 98MB 바이너리는 git 대신 릴리스 자산·다운로드 스크립트 권장 |
 | onnxruntime.dll | MIT, 저작권·허가 원문 동봉 | 재배포 가능(고지 유지) |
 | VC 런타임 DLL 10종 | 유효한 Visual Studio 라이선스 보유자가 무수정본을 프로그램과 함께 배포하는 조건부 허용(Microsoft 재배포 목록·약관) | 소스 저장소에 DLL 단독 포함은 피하고, 빌드 시 공식 패키지에서 받거나 vc_redist 부트스트랩 권장. 라이선스 보유 여부 확인 필요 |
@@ -436,9 +459,10 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
   와 `conversation_clear` IPC(새 대화 시 호출) 추가로 명령 총
   31개다. v2 DB는 백업(bak-2) 뒤 마이그레이션하며 옛 실패 행
   chosen을 provider로 옮기고 비운다.
-- **백엔드 개발자 모드 게이트**: eval_run·mcp_set_allowed·
+- **개발자 모드 UI 게이트**: eval_run·mcp_list·mcp_set_allowed·
   routing_stats·mock_mode 설정은 개발자 모드 꺼짐이면
-  DEVELOPER_MODE_REQUIRED로 거부한다. 모의 번들·평가 문항 동봉
+  DEVELOPER_MODE_REQUIRED로 거부한다. 개발자 모드 자체를 켤 수
+  있어 보안 경계가 아닌 실수 방지용 표시 게이트다(AU2). 모의 번들·평가 문항 동봉
   분리는 보류(사유는 CONTRACT.md·design/현재구조.md).
 - **검증 실측**: cargo test 240 passed·0 failed·12 ignored,
   clippy 종료코드 0(경고 4건 기존), npm build 통과,
@@ -488,7 +512,7 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
 - **미확인**: Windows 실기 설치·실행, 실 API 호출, keyring
   실동작. 설치파일은 독립검토 수정(eval.rs·main.ts·contract.ts
   표시 문자열·주석) 반영해 2026-12-18 재빌드·루트 교체했고,
-  GitHub 비공개 업로드는 같은 레인에서 한다(ci.yml 로컬 보관).
+  GitHub 비공개 업로드는 같은 레인에서 한다(ci.yml 로컬 보관). (당시 기록, 이후 공개 완료)
 
 ## 0.6.2 통합 (2026-12-18, 실측)
 
@@ -525,8 +549,85 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
   sha256sum -c 22건 OK(0.6.2 재기록: embed.rs 해시 검증
   추가만 달라지고 나머지 21건 동일).
 - **설치파일**: NSIS 교차빌드(cargo-xwin, makensis+NSISDIR, TMPDIR 지정) 성공.
-  `PickZero_0.6.4_x64-setup.exe` 80,517,215바이트(80.52MB·76.79MiB, 미서명, SHA-256 `be76a14ae0648cc55d73d24f4fc50072428c22f92d736c422add5a044fac4a86`)를 저장소 루트에
+  `FreeAIHub_0.6.2_x64-setup.exe` 80,517,215바이트(80.52MB·76.79MiB, 미서명, SHA-256 `be76a14ae0648cc55d73d24f4fc50072428c22f92d736c422add5a044fac4a86`)를 저장소 루트에
   배치했다.
 - **미확인**: Windows 실기 설치·실행,
   실 API 호출, keyring 실동작, 실 Ollama 감지. GitHub 비공개
-  업로드는 이 레인에서 한다(ci.yml 로컬 보관).
+  업로드는 이 레인에서 한다(ci.yml 로컬 보관). (당시 기록, 이후 공개 완료)
+
+## 0.6.3 오픈소스 공개 (2026-12-18)
+
+- 자체 코드·자체 제작 아이콘의 라이선스를 MIT로 확정하고 공개
+  저장소로 공개했다. 이후 저장소 이름은 0.6.4에서
+  `sik8h/pickzero`로 바뀌었다.
+- 공개본 기준: 평가문항·바이너리 자산·CI 워크플로는 공개본에서
+  제외했다. 평가문항은 원본 트리에만 있어 공개본에서는 분류
+  정확도 측정을 그대로 재현할 수 없다.
+- GitHub Release·태그는 아직 없어 설치파일 다운로드 경로는 없다.
+  설치파일은 미서명이다.
+
+## 0.6.4 PickZero 이름 변경 (2026-12-18)
+
+- 기존 서비스와 이름이 겹쳐 제품명을 FreeAIHub에서 PickZero로
+  바꿨다. 표시명·패키지명·설치파일명을 교체했다.
+- 기존 키·데이터 유실 방지를 위해 내부 식별자(identifier
+  `com.freeaihub.app`, keyring 서비스명, DB 파일명, `FREEAIHUB_*`
+  환경변수 등)는 유지했다. IPC 명령·계약 모양은 바뀌지 않았다.
+- 검증 실측: cargo test 244 passed·0 failed·13 ignored,
+  `PickZero_0.6.4_x64-setup.exe` 80.55MB(미서명) 빌드.
+
+## 0.6.5 보완·기능 추가 (2026-12-18)
+
+- 분류(`classify`)·라우팅 미리보기(`route_preview`)에도 전송과
+  같은 질문 100,000자 상한을 적용했다.
+- 첨부 본문(파일·로컬 스킬)이 첨부 구분자를 위조해 첨부 밖
+  지시처럼 보일 수 있던 것을 본문 속 구분자 표기 무력화로 막았다.
+- 홈 질문 초안은 화면을 이동해도 이번 실행 안에서만 유지된다
+  (메모리 전용, 디스크 저장 없음).
+- 기록 화면에 검색과 마크다운 내보내기를 추가했다(로컬 파일
+  생성만, 외부 전송 없음).
+- 루트 README에 일본어·중국어 간체·스페인어판을 추가했다.
+- 검증 실측: cargo test 246 passed·13 ignored,
+  `PickZero_0.6.5_x64-setup.exe` 80.74MB(미서명) 빌드.
+  Windows 실기 설치·키 저장·실제 API 호출, Release·서명은
+  미확인·별도 승인 사항이다.
+
+## 0.6.6 통합 (2026-12-18)
+
+- **화면·기능**: 초안 부활·분류/화면 이동 경쟁·기록 내보내기
+  범위 등 화면 결함을 고치고 홈·비교·스트리밍 답변 마크다운
+  파일 저장, 비교 초안 유지·글자 수 경고·Ctrl+Enter를
+  추가했다. 저장하지 않은 설정으로 업체 테스트를 막고 한도
+  합산에서 꺼진·쿨다운·조건부 업체를 제외했다.
+- **전송·상한·잔존 방지**: 전송 중 키·주소 경합 차단, 답변·세션
+  상한, 모의 모드 잔존 방지, SSE·프로토타입 SHA 검증·민감정보·
+  스킬·MCP·메모리 결함 수정을 반영했다. 앱 권한은 명령 `allow-*`
+  34개 + `core:event` 2종 = 총 36개로 축소했고 시작 실패 표시, 강제 색상 등 접근성을
+  보완했다.
+- **설치 고지**: 설치 마법사 언어는 한국어·영어이며 앱 화면(UI)은
+  한국어 전용이다. WebView2 부트스트랩을 동봉하지만 런타임이 없는
+  PC는 설치 중 다운로드에 인터넷이 필요해 완전 오프라인이 아니다.
+  설치파일은 미서명이고 GitHub Release·다운로드 경로는 아직 없다.
+- **IPC 경계·입력 검증(AU2)**: 당시 명령 총 33개였고, 이후
+  `memory_preference_delete` 추가로 현재 총 34개다(권한 총 36개,
+  오류코드 30개, 업체 11곳). 기록·메모리 삭제는
+  1건 전용 명령과 confirm=true 전용 전부삭제 명령으로 분리해
+  fail-closed로 맞췄고, 스킬 root는 로컬 폴더만 허용하며,
+  provider_set_key 입력 검증(key 4096바이트 이하 등)과 중량 읽기
+  명령 동시성 상한, 오류 에코 정제를 반영했다. 개발자 모드
+  게이트는 보안 경계가 아니라 실수·오조작 방지용 표시 게이트다.
+  상세는 `CONTRACT.md`의 AU2 절이 기준이다.
+- **개인정보 고지**: 루트 README 4종(한국어·일본어·중국어 간체·
+  스페인어)에 UI 한국어 전용, 질문·첨부·스킬·대화 맥락의 업체
+  전송, 본문 저장 기본 꺼짐, 기록 자동 만료 없음·사용량·라우팅
+  400일 보존, 기록 삭제 범위(사용량·라우팅·메모리·설정·키·내보낸
+  파일·업체 쪽 데이터 제외)를 같은 의미로 명시했다.
+- **이력 수치 현행 대조**: 위 버전별 절의 명령·인자·오류코드·
+  IPC 쌍·clippy 경고 수치는 각 버전 당시 실측 기록이며 현행값이
+  아니다. 현행값은 명령 34개·인자 67개·권한 총 36개·오류코드
+  30종·IPC 타입 49쌍(구조체 49개+열거형 1개)·업체 11곳·분야
+  24종·첨부 확장자 30종·DB 스키마 v5다. clippy 기존 경고는
+  lib 30건·lib test 78건(2026-12-19 로컬 실측)이고 CI는
+  `-D warnings`를 걸지 않는다.
+- **미확인**: Windows 실기 설치·실행, 실제 API 키 호출, 키 저장
+  실동작, Release·서명. 공개 업로드는 별도 승인 사항이다.

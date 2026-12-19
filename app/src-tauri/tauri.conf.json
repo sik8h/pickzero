@@ -6,23 +6,29 @@
         "center": true,
         "height": 760,
         "label": "main",
-        "minHeight": 640,
-        "minWidth": 960,
+        "minHeight": 520,
+        "minWidth": 720,
         "resizable": true,
         "title": "PickZero",
+        "visible": false,
+        "onNewWindow": { "action": "deny" },
         "width": 1100
       }
     ],
     "withGlobalTauri": true,
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      "csp": "default-src 'self'; script-src 'self' 'sha256-hl6wfC3jlcIQI66qJVB5AP2Wa0Ok4vwhYGNonbDfN8s='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
   },
   "build": {
+    "beforeBuildCommand": "npm --prefix src run build",
     "frontendDist": "../dist"
   },
   "bundle": {
     "active": true,
+    "publisher": "PickZero contributors",
+    "license": "MIT",
+    "licenseFile": "licenses/LICENSE-MIT.txt",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -54,9 +60,22 @@
     },
     "targets": [
       "nsis"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ],
+        "installerHooks": "installer-hooks.nsh"
+      },
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      }
+    }
   },
   "identifier": "com.freeaihub.app",
   "productName": "PickZero",
-  "version": "0.6.5"
+  "version": "0.6.6"
 }

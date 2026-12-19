@@ -38,12 +38,26 @@ while [ $# -gt 0 ]; do
     --verify-only) VERIFY_ONLY=1 ;;
     --with-vc) WITH_VC=1 ;;
     --force) FORCE=1 ;;
-    --dest) shift; DEST="${1:?--dest 뒤에 경로가 필요합니다}" ;;
+    --dest)
+      shift
+      # 다음 옵션을 경로로 삼키지 않는다(경로가 --로 시작하면 ./ 를 붙일 것).
+      if [ $# -eq 0 ] || [ -z "$1" ]; then
+        echo "--dest 뒤에 경로가 필요합니다" >&2; exit 2
+      fi
+      case "$1" in
+        --*) echo "--dest 뒤에 경로가 필요합니다 (받은 값: $1)" >&2; exit 2 ;;
+      esac
+      DEST="$1" ;;
     -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) echo "알 수 없는 옵션: $1" >&2; exit 2 ;;
   esac
   shift
 done
+# --dry-run은 상태와 무관하게 0으로 끝나므로 --verify-only와 겹치면
+# 검사 실패가 성공으로 오인된다. 조합 자체를 거부한다.
+if [ "$DRY_RUN" = 1 ] && [ "$VERIFY_ONLY" = 1 ]; then
+  echo "--dry-run과 --verify-only는 함께 쓸 수 없습니다" >&2; exit 2
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -n "$DEST" ] || DEST="$SCRIPT_DIR/../src-tauri/resources"
@@ -91,22 +105,42 @@ file_state() { # 경로 기대해시 -> ok/missing/mismatch
   [ "$(sha256_of "$1")" = "$2" ] && echo ok || echo mismatch
 }
 
-download() { curl -fL --retry 3 --retry-delay 2 -o "$2" "$1"; }
+# https만 허용한다. 리다이렉트로 http·file 등으로 떨어지는 것도 막는다
+# (채널 매니페스트가 알려 주는 vsix 주소처럼 외부 입력 URL도 이 경로를 탄다).
+# 크기 상한(--max-filesize)과 전체 시간 상한(--max-time)을 반드시 건다:
+# 상한이 없으면 잘못된·악의적인 응답이 디스크를 채우거나 영원히 매달린다.
+# 사용법: download URL 목적지 최대바이트 최대초
+download() {
+  curl -fL --proto '=https' --proto-redir '=https' \
+    --connect-timeout 30 --max-time "$4" --max-filesize "$3" \
+    --retry 3 --retry-delay 2 -o "$2" "$1"
+}
 
-extract_from_zip() { # zipURL zip안경로 목적지
-  local tmpzip
-  tmpzip="$(mktemp "${TMPDIR:-/tmp}/pickzero-ort.XXXXXX.zip")"
-  download "$1" "$tmpzip"
+extract_from_zip() { # zipURL zip안경로 목적지 기대바이트 — 실패 시 임시 zip을 지우고 1 반환
+  local tmpzip rc=0
+  tmpzip="$(mktemp "${TMPDIR:-/tmp}/pickzero-ort.XXXXXX.zip")" || return 1
+  # zip 자체 상한 128MiB(실제 릴리스 zip보다 넉넉히), 시간 상한 900초.
+  if ! download "$1" "$tmpzip" 134217728 900; then
+    rm -f "$tmpzip"; return 1
+  fi
   if command -v unzip >/dev/null 2>&1; then
-    unzip -p "$tmpzip" "$2" > "$3"
+    # unzip 경로도 기대 크기+1에서 잘라 상한을 강제한다(넘치면 해시에서 실패).
+    unzip -p "$tmpzip" "$2" | head -c "$(( $4 + 1 ))" > "$3" || rc=1
   else
-    python3 - "$tmpzip" "$2" "$3" <<'PYEOF'
+    python3 - "$tmpzip" "$2" "$3" "$4" <<'PYEOF' || rc=1
 import sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as z, open(sys.argv[3], "wb") as f:
-    f.write(z.read(sys.argv[2]))
+# 압축 해제 폭탄 방지: 기대 크기+1까지만 읽고 넘으면 실패로 끝낸다.
+limit = int(sys.argv[4])
+with zipfile.ZipFile(sys.argv[1]) as z, z.open(sys.argv[2]) as src:
+    data = src.read(limit + 1)
+if len(data) > limit:
+    raise SystemExit("zip 안 파일이 기대 크기보다 큼")
+with open(sys.argv[3], "wb") as f:
+    f.write(data)
 PYEOF
   fi
   rm -f "$tmpzip"
+  return "$rc"
 }
 
 FAIL=0
@@ -124,7 +158,9 @@ fetch_one() { # 상대경로 URL 해시 크기
     fi
     return
   fi
-  if [ "$state" = ok ] && [ "$FORCE" = 0 ]; then
+  # --verify-only에서는 --force가 있어도 해시가 맞으면 통과다
+  # (검사 전용 실행이 정상 파일을 FAIL로 보고하면 안 된다).
+  if [ "$state" = ok ] && { [ "$FORCE" = 0 ] || [ "$VERIFY_ONLY" = 1 ]; }; then
     echo "OK(기존) $rel"; return
   fi
   if [ "$VERIFY_ONLY" = 1 ] || [ -z "$url" ]; then
@@ -133,50 +169,75 @@ fetch_one() { # 상대경로 URL 해시 크기
     FAIL=1; return
   fi
   mkdir -p "$(dirname "$path")"
-  local part="$path.part"
-  rm -f "$part"
+  # 고정 .part 이름은 동시 실행끼리 서로 덮고, 실패 시 부분 파일이 남는다.
+  # 같은 폴더에 고유 임시 파일을 만들고 어떤 실패에서도 지운다.
+  local part
+  part="$(mktemp "$(dirname "$path")/.pickzero-part.XXXXXX")" || { FAIL=1; return; }
   echo "받는 중 $rel ($size바이트) ..."
+  local fetched=1
   case "$url" in
-    zip:*) local rest="${url#zip:}"; extract_from_zip "${rest%%#*}" "${rest#*#}" "$part" ;;
-    *) download "$url" "$part" ;;
+    zip:*) local rest="${url#zip:}"
+      extract_from_zip "${rest%%#*}" "${rest#*#}" "$part" "$size" || fetched=0 ;;
+    # 자산은 기대 바이트수를 정확히 아니 그 크기를 상한으로, 시간은 1800초.
+    *) download "$url" "$part" "$size" 1800 || fetched=0 ;;
   esac
+  if [ "$fetched" = 0 ]; then
+    echo "FAIL $rel 다운로드·추출 실패 — 임시 파일 삭제, 다음 자산 계속" >&2
+    rm -f "$part"; FAIL=1; return
+  fi
   local got; got="$(sha256_of "$part")"
   if [ "$got" != "$want" ]; then
     echo "FAIL $rel SHA-256 불일치: 기대 $want, 실제 $got — 임시 파일 삭제" >&2
     rm -f "$part"; FAIL=1; return
   fi
+  chmod 644 "$part"
   mv "$part" "$path"
   echo "OK(받음) $rel"
 }
 
 fetch_vc() {
   # Visual Studio 채널 매니페스트에서 CRT Redist vsix 주소를 찾아 추출.
-  # 미실행 검증 경로다.
+  # 미실행 검증 경로다. 실패해도 set -e로 즉사하지 않고 1을 반환하며,
+  # 임시 폴더를 지우고, 검증 전에는 DEST의 기존 DLL을 건드리지 않는다.
   local channel="https://aka.ms/vs/17/release/channel"
   local pkg="Microsoft.VC.14.44.17.14.CRT.Redist.X64.base"
   if [ "$DRY_RUN" = 1 ]; then
     echo "[dry-run] VC 런타임 10종 — $channel 에서 $pkg 패키지를 찾아 추출 예정 (미실행 검증)"
-    return
+    return 0
   fi
   echo "VC 런타임 확보 시도: $pkg (미실행 검증 경로)" >&2
   local tmpdir vsix_url
-  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/pickzero-vc.XXXXXX")"
-  download "$channel" "$tmpdir/channel.json"
-  vsix_url="$(python3 - "$tmpdir/channel.json" "$pkg" <<'PYEOF'
+  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/pickzero-vc.XXXXXX")" || return 1
+  if ! download "$channel" "$tmpdir/channel.json" 16777216 120; then
+    echo "FAIL VC 채널 매니페스트 다운로드 실패" >&2
+    rm -rf "$tmpdir"; return 1
+  fi
+  if ! vsix_url="$(python3 - "$tmpdir/channel.json" "$pkg" <<'PYEOF'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 for item in data.get("channelItems", []):
     for p in item.get("packages", []):
         if p.get("id") == sys.argv[2]:
             for payload in p.get("payloads", []):
-                print(payload["url"]); raise SystemExit
+                url = payload.get("url", "")
+                if not url.startswith("https://"):
+                    raise SystemExit("vsix 주소가 https가 아님: " + url)
+                print(url); raise SystemExit
 raise SystemExit("패키지를 찾지 못함: " + sys.argv[2])
 PYEOF
-)"
-  download "$vsix_url" "$tmpdir/crt.vsix"
-  mkdir -p "$DEST/runtime"
-  python3 - "$tmpdir/crt.vsix" "$DEST/runtime" <<'PYEOF'
-import sys, zipfile
+)"; then
+    echo "FAIL VC 패키지 주소를 찾지 못함" >&2
+    rm -rf "$tmpdir"; return 1
+  fi
+  if ! download "$vsix_url" "$tmpdir/crt.vsix" 67108864 900; then
+    echo "FAIL VC vsix 다운로드 실패" >&2
+    rm -rf "$tmpdir"; return 1
+  fi
+  # 스테이징에 먼저 풀고 10종 해시가 전부 맞을 때만 제자리로 옮긴다.
+  # (검증 전 직접 쓰면 손상본이 정상 DLL을 덮고, 목록 밖 DLL도 설치된다.)
+  mkdir -p "$tmpdir/stage"
+  if ! python3 - "$tmpdir/crt.vsix" "$tmpdir/stage" <<'PYEOF'
+import shutil, sys, zipfile
 from pathlib import Path
 prefix = "Contents/VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT/"
 dest = Path(sys.argv[2])
@@ -185,12 +246,42 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if not names:
         raise SystemExit("vsix 안에서 CRT DLL을 찾지 못함")
     for n in names:
-        (dest / Path(n).name).write_bytes(z.read(n))
-        print("추출", Path(n).name)
+        # 파일명만 쓴다(zip 안 경로 이탈 차단). 중복 이름은 뒤엣것이 덮지만
+        # 아래 해시 검증에서 걸린다.
+        # DLL 1개 상한 4MiB(실제 최대 약 0.56MB). 넘으면 추출 실패.
+        with z.open(n) as src:
+            data = src.read(4194305)
+        if len(data) > 4194304:
+            raise SystemExit("vsix 안 DLL이 상한보다 큼: " + n)
+        with open(dest / Path(n).name, "wb") as f:
+            f.write(data)
+        print("추출(스테이징)", Path(n).name)
 PYEOF
+  then
+    echo "FAIL VC vsix 추출 실패" >&2
+    rm -rf "$tmpdir"; return 1
+  fi
+  local entry rel want size state bad=0
+  for entry in "${VC_ASSETS[@]}"; do
+    IFS='|' read -r rel want size <<<"$entry"
+    state="$(file_state "$tmpdir/stage/$(basename "$rel")" "$want")"
+    if [ "$state" != ok ]; then
+      echo "FAIL $rel 스테이징 상태=$state (기대 SHA-256 $want) — 기존 파일 무변경" >&2
+      bad=1
+    fi
+  done
+  if [ "$bad" = 1 ]; then
+    rm -rf "$tmpdir"; return 1
+  fi
+  mkdir -p "$DEST/runtime"
+  for entry in "${VC_ASSETS[@]}"; do
+    IFS='|' read -r rel want size <<<"$entry"
+    chmod 644 "$tmpdir/stage/$(basename "$rel")"
+    mv "$tmpdir/stage/$(basename "$rel")" "$DEST/$rel"
+  done
   rm -rf "$tmpdir"
+  return 0
 }
-
 echo "대상 폴더: $DEST"
 for entry in "${ASSETS[@]}"; do
   IFS='|' read -r rel url want size <<<"$entry"
@@ -211,7 +302,7 @@ for entry in "${VC_ASSETS[@]}"; do
 done
 if [ "$vc_missing" = 1 ]; then
   if [ "$WITH_VC" = 1 ] && [ "$VERIFY_ONLY" = 0 ]; then
-    fetch_vc
+    fetch_vc || FAIL=1
     for entry in "${VC_ASSETS[@]}"; do
       IFS='|' read -r rel want size <<<"$entry"
       state="$(file_state "$DEST/$rel" "$want")"

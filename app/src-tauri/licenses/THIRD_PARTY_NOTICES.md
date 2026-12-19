@@ -4,7 +4,7 @@ PickZero 자체 코드와 자체 제작 아이콘은 MIT License(`LICENSE`)로 �
 아래 구성 요소는 각자의 라이선스가 적용되며, MIT 라이선스의 대상이 아닙니다.
 이 문서는 요약 고지입니다. 각 라이선스의 원문이 우선합니다.
 
-기준 버전: PickZero 0.6.4 (2026-12-18)
+기준 버전: PickZero 0.6.6 (2026-12-18)
 
 ## 1. 임베딩 모델·토크나이저 — Apache License 2.0
 
@@ -52,13 +52,30 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
   앱 로컬 동봉하는 방식만 사용합니다. 확보 절차는
   `app/tools/fetch_embed_assets.sh --with-vc`(미실행 검증 경로) 참조.
 - 미확인: 배포 주체의 Visual Studio 라이선스 보유 여부는 아직 확인되지
-  않았습니다. 공개 배포 전에 보유 확인이 필요하고, 확인이 안 되면
+  않았습니다. 이 프로젝트는 재배포 자격을 보유하고 있다고 주장하지
+  않습니다. 공개 배포 전에 보유 확인이 필요하고, 확인이 안 되면
   공식 `vc_redist` 부트스트랩 방식으로 바꿔야 합니다.
+
+## 3-1. Microsoft Edge WebView2 런타임 — Microsoft 조건 (오픈소스 아님)
+
+- PickZero 화면은 Microsoft Edge WebView2 런타임 위에서 동작하므로,
+  실행하려면 Windows에 WebView2 런타임이 설치돼 있어야 합니다.
+- 현재 설치 설정은 `webviewInstallMode: embedBootstrapper`로,
+  Microsoft Evergreen 부트스트랩이 설치파일에 동봉됩니다. 다만
+  런타임이 없는 PC에서는 부트스트랩이 설치 중 Microsoft 서버에서
+  런타임을 내려받으므로 인터넷 연결이 필요합니다. 완전 오프라인
+  설치는 아니며, 인터넷이 없는 환경에서는 런타임이 이미 설치된
+  PC가 아니면 설치를 마칠 수 없습니다.
+- WebView2는 Microsoft Corporation의 소프트웨어로 오픈소스가 아니며,
+  PickZero의 MIT 라이선스가 적용되지 않습니다. 사용 조건은 Microsoft의
+  WebView2 약관이 우선합니다.
 
 ## 4. Rust 크레이트 (직접 의존성)
 
 버전은 `app/src-tauri/Cargo.lock` 고정값, 라이선스는 각 크레이트의
-`Cargo.toml` 선언을 로컬 레지스트리 캐시에서 실측한 값입니다 (2026-12-18).
+`Cargo.toml` 선언을 로컬 레지스트리 캐시에서 실측한 값입니다.
+직접 의존성은 `app/src-tauri/Cargo.toml` 기준 13종(빌드 전용 1종,
+일반 9종, Windows 전용 3종)이며 아래 표가 그 전종입니다.
 
 | 크레이트 | 버전 | 라이선스 |
 |---|---|---|
@@ -68,7 +85,6 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
 | serde | 1.0.230 | MIT OR Apache-2.0 |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | rusqlite | 0.44.0 | MIT |
-| libsqlite3-sys | 0.41.0 | MIT (동봉 SQLite 본체는 아래 참조) |
 | ureq | 3.6.0 | MIT OR Apache-2.0 |
 | chrono | 0.4.46 | MIT OR Apache-2.0 |
 | ort | 2.0.0-rc.15 | MIT OR Apache-2.0 |
@@ -77,17 +93,34 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
 | sha2 | 0.11.3 | MIT OR Apache-2.0 |
 | keyring | 3.6.3 | MIT OR Apache-2.0 |
 
+- `libsqlite3-sys` 0.41.0(MIT)은 직접 의존성이 아니라 `rusqlite`를
+  경유하는 전이 의존성입니다.
 - SQLite 본체: `rusqlite`의 `bundled` 기능으로 `libsqlite3-sys`가 동봉한
   SQLite 3.55.0 amalgamation을 컴파일해 링크합니다. SQLite는 저작자가
   퍼블릭 도메인으로 헌정한 소프트웨어입니다(동봉 소스 머리말의 blessing 고지).
-- 전이 의존성: `Cargo.lock`에는 전 플랫폼 기준 515개 패키지가 잠겨 있습니다.
-  2026-12-18 로컬 캐시 대조로 506개의 라이선스 선언을 확인했고, 대부분
-  MIT / Apache-2.0 계열(복수 라이선스 중 선택 가능)입니다. 그 밖의 주요
-  선언은 Unicode-3.0(ICU 계열), MPL-2.0(cssparser·selectors 등),
-  CDLA-Permissive-2.0(webpki-roots, Mozilla 루트 인증서 데이터),
-  ISC(rustls-webpki 등), Zlib, BSD 계열입니다. 캐시에 없어 확인하지 못한
-  9개(hermit-abi, rsqlite-vfs, sqlite-wasm-rs, windows_* 타깃 패키지 6종)는
-  타 플랫폼·타깃 전용 패키지입니다.
+- 전이 의존성 수치(2026-12-19 재계산, 재현 스크립트
+  `app/tools/recount_crate_licenses.py`): `Cargo.lock` 전체 패키지는
+  자체 패키지 `pickzero`를 포함해 516개, 제3자 패키지는 515개입니다.
+  이 중 로컬 레지스트리 캐시(`~/.cargo/registry`)에서 라이선스 선언을
+  실측 확인한 것은 405개이고, 캐시에 없어 확인하지 못한 110개는
+  미확인입니다(대부분 타 플랫폼·타깃 전용 패키지이며, 미확인 전종
+  목록은 위 스크립트 출력으로 재현할 수 있습니다). 이전 문서의
+  "506개 확인·9개 미확인" 수치는 현재 캐시로는 재현되지 않아
+  위 실측값으로 정정했습니다.
+- 확인분 405개의 라이선스 선언 분포(주요): MIT OR Apache-2.0 186,
+  MIT 94, Apache-2.0 OR MIT 46, Unicode-3.0 18(ICU 계열),
+  MIT/Apache-2.0 12, MPL-2.0 5, Apache-2.0 4, Unlicense OR MIT 4,
+  그 밖은 BSD·ISC·Zlib·CDLA-Permissive-2.0(webpki-roots, Mozilla
+  루트 인증서 데이터) 등 소수입니다. 전체 분포는 위 스크립트
+  출력이 기준입니다.
+- MPL-2.0 선언 크레이트는 확인분 기준 5종 전종을 명명합니다.
+  소스는 각 crates.io 페이지에서 같은 버전으로 받을 수 있습니다.
+  미확인 110개 안에 MPL-2.0 선언이 더 있는지는 미확인입니다.
+  - `cssparser` 0.38.0 — https://crates.io/crates/cssparser/0.38.0
+  - `cssparser-macros` 0.7.1 — https://crates.io/crates/cssparser-macros/0.7.1
+  - `dtoa-short` 0.3.5 — https://crates.io/crates/dtoa-short/0.3.5
+  - `option-ext` 0.2.0 — https://crates.io/crates/option-ext/0.2.0
+  - `selectors` 0.41.0 — https://crates.io/crates/selectors/0.41.0
 - 주의: `Cargo.lock`은 Linux·macOS·Android 등 다른 플랫폼 전용 의존성까지
   포함하므로, 위 개수는 Windows 설치파일에 실제로 들어가는 구성과 다릅니다.
   바이너리 릴리스를 낼 때는 대상 플랫폼 기준으로 의존성 라이선스 목록을
@@ -95,8 +128,12 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
 
 ## 5. 프론트엔드 빌드 도구
 
-- TypeScript (개발 의존성, `app/src/package.json`): Apache-2.0.
-  빌드 때만 쓰이며 설치파일에 TypeScript 자체는 포함되지 않습니다.
+- TypeScript 5.9.3 (개발 의존성, `app/src/package-lock.json` 고정값):
+  Apache-2.0. 빌드 때만 쓰이며 설치파일에 TypeScript 자체는
+  포함되지 않습니다.
+- Pillow (아이콘 생성 스크립트 `app/tools/generate_icon.py` 전용):
+  HPND 계열 라이선스. 빌드·생성 때만 쓰이며 설치파일에 Pillow 자체는
+  포함되지 않습니다.
 - 화면 글꼴은 시스템 글꼴(`system-ui`, Malgun Gothic 등)만 사용하고
   글꼴 파일을 동봉하지 않습니다.
 

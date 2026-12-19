@@ -1,0 +1,8 @@
+# Rust 도구 버전 고정 (재현성).
+# 로컬 실측 rustc 1.100.1 기준. stable을 추종하면 같은 커밋의
+# 빌드·clippy 결과가 도구 버전 변동으로 달라질 수 있다.
+# 올릴 때는 Cargo.toml의 rust-version, .github/workflows/ci.yml의
+# toolchain 값과 함께 올리고 cargo test·clippy를 다시 돌릴 것.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

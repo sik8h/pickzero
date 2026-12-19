@@ -5,6 +5,9 @@
   python3 app/scripts/gen_ipc_types.py           # 생성 파일 쓰기
   python3 app/scripts/gen_ipc_types.py --check   # 최신인지 대조만(다르면 종료코드 1)
   python3 app/scripts/gen_ipc_types.py --stdout  # 표준출력으로만
+제외 규칙(DT2): IPC_STRUCTS에 열거된 app/src-tauri/src 파일만 읽는다.
+tmp/**(tmp/lane1-backup 옛 .rs 포함)는 생성 입력에 넣지 않는다.
+음성 시험: app/tools/check_front_selftest.py
 의존성: python3 표준 라이브러리만. 네트워크 없음.
 
 왜 두 벌인가:
@@ -19,6 +22,7 @@
 check_ipc_types.py의 MAPPING을 함께 갱신한다. 목록에 없는 Serialize
 구조체가 생기면 check_ipc_types.py가 경고한다.
 """
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -39,6 +43,7 @@ IPC_STRUCTS = [
     ("types.rs", "DeleteKeyResult"),
     ("types.rs", "TestResult"),
     ("types.rs", "ClassifyResult"),
+    ("types.rs", "ClassifyView"),
     ("types.rs", "RouteCandidate"),
     ("types.rs", "RoutePreview"),
     ("types.rs", "Attempt"),
@@ -52,6 +57,7 @@ IPC_STRUCTS = [
     ("types.rs", "SensitiveScanResult"),
     ("types.rs", "StreamEventPayload"),
     ("types.rs", "HistoryView"),
+    ("types.rs", "HistorySnapshot"),
     ("types.rs", "DeleteHistoryResult"),
     ("types.rs", "FieldView"),
     ("types.rs", "Settings"),
@@ -64,6 +70,7 @@ IPC_STRUCTS = [
     ("memory.rs", "Preference"),
     ("memory.rs", "MemoryView"),
     ("memory.rs", "MemoryClearResult"),
+    ("memory.rs", "PreferenceDeleteResult"),
     ("mcp.rs", "McpEntryView"),
     ("skills.rs", "SkillMeta"),
     ("skills.rs", "SkillListResult"),
@@ -79,13 +86,17 @@ IPC_STRUCTS = [
     ("eval.rs", "EvalSetResult"),
     ("eval.rs", "EvalReport"),
 ]
-# serde rename_all="snake_case" 열거형: (파일, 열거형명) -> TS 유니온 별칭.
+# serde rename_all 열거형: (파일, 열거형명) -> TS 유니온 별칭.
+# 규칙은 컨테이너 속성에서 읽어 적용한다(없으면 snake_case 기본).
 IPC_ENUMS = [("eval.rs", "EvalSetRole")]
 # IPC로 나가지 않는 Serialize 구조체 (검사기의 미등록 경고 제외 목록).
 NON_IPC_SERIALIZE = {
     ("memory.rs", "AdjustedCode"),   # 분류 보정 내부 결과, IPC 반환 아님
     ("mcp.rs", "PersistedState"),    # 파일 영속 전용
+    ("mcp.rs", "ConsentRecord"),     # 파일 영속 전용(동의 결합 기록)
     ("eval.rs", "EvalQuestion"),     # Deserialize 입력(문항 파일)
+    ("lib.rs", "WindowGeometry"),    # 창 기하 파일 영속 전용, IPC 반환 아님
+    ("service/provider_api.rs", "KeyIntent"),  # 키 변경 의도 DB 기록 전용, IPC 반환 아님(EA2)
 }
 
 PRIMITIVE = {
@@ -111,29 +122,103 @@ def _body(src, start):
     return src[start:i - 1]
 
 
+def _words(name):
+    """snake_case·PascalCase·camelCase 이름을 단어 목록으로 쪼갠다."""
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+    spaced = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", "_", spaced)
+    return [w.lower() for w in spaced.split("_") if w]
+
+
+def apply_rename_all(rule, name, where):
+    """serde rename_all 규칙을 이름에 적용한다. 모르는 규칙은 명시 실패.
+
+    조용히 무시하면 실제 직렬화 이름과 생성본·계약이 어긋난 채
+    검사가 PASS로 통과한다(0.6.5 감사 사각). 그래서 미지원 규칙은
+    SystemExit로 크게 실패시킨다.
+    """
+    words = _words(name)
+    if rule == "lowercase":
+        return "".join(words)
+    if rule == "UPPERCASE":
+        return "".join(words).upper()
+    if rule == "PascalCase":
+        return "".join(w.capitalize() for w in words)
+    if rule == "camelCase":
+        return words[0] + "".join(w.capitalize() for w in words[1:]) if words else name
+    if rule == "snake_case":
+        return "_".join(words)
+    if rule == "SCREAMING_SNAKE_CASE":
+        return "_".join(words).upper()
+    if rule == "kebab-case":
+        return "-".join(words)
+    if rule == "SCREAMING-KEBAB-CASE":
+        return "-".join(words).upper()
+    raise SystemExit(f"{where}: 지원하지 않는 serde rename_all 규칙 {rule!r} "
+                     "(gen_ipc_types.apply_rename_all 갱신 필요)")
+
+
+def _container_serde_attrs(src, decl_start):
+    """선언 바로 앞 연속 속성 줄들에서 serde(...) 내용 목록을 뽑는다."""
+    attrs = []
+    for line in reversed(src[:decl_start].splitlines()):
+        stripped = line.strip()
+        if stripped.startswith("#[") and stripped.endswith("]"):
+            attrs.extend(re.findall(r"serde\((.*)\)\s*\]$", stripped))
+        elif stripped.startswith("///") or stripped == "":
+            continue
+        else:
+            break
+    return attrs
+
+
+def _rename_all_rule(attrs, where):
+    """컨테이너 serde 속성에서 rename_all 규칙을 찾는다(없으면 None)."""
+    rule = None
+    for attr in attrs:
+        if re.search(r"\brename_all_fields\s*=", attr):
+            raise SystemExit(f"{where}: serde rename_all_fields는 생성기가 "
+                             "지원하지 않음 (명시 실패 — 조용한 PASS 금지)")
+        m = re.search(r'\brename_all\s*=\s*"([^"]+)"', attr)
+        if m:
+            rule = m.group(1)
+    return rule
+
+
 def parse_rust_structs(path):
-    """{구조체명: [(필드명, 타입, serde속성문자열), ...]} — pub 필드만, 순서 유지."""
+    """{구조체명: [(필드명, 타입, serde속성문자열), ...]} — pub 필드만, 순서 유지.
+
+    컨테이너 #[serde(rename_all = "...")]가 있으면 필드명에 적용한
+    이름(실제 직렬화 이름)을 돌려준다. 필드 단위 rename은 호출 쪽
+    (generate·check_ipc_types)이 우선 적용한다.
+    """
     src = read(path)
     structs = {}
     for m in re.finditer(r"pub struct (\w+)(?:<[^>]*>)?\s*\{", src):
+        rule = _rename_all_rule(
+            _container_serde_attrs(src, m.start()), f"{path.name} {m.group(1)}")
         body = _body(src, m.end())
         fields = []
         # 필드 앞 serde 속성(rename/flatten)을 함께 잡는다. doc 주석은 건너뛴다.
         for fm in re.finditer(
                 r"(?:#\[serde\(([^]]*)\)\]\s*)?pub (\w+):\s*([^,\n]+),", body):
-            fields.append((fm.group(2), fm.group(3).strip(), fm.group(1) or ""))
+            field = fm.group(2)
+            if rule:
+                field = apply_rename_all(rule, field, f"{path.name} {m.group(1)}")
+            fields.append((field, fm.group(3).strip(), fm.group(1) or ""))
         structs[m.group(1)] = fields
     return structs
 
 
 def parse_rust_enum(path, name):
-    """rename_all snake_case 열거형의 변형 목록을 snake_case 문자열로."""
+    """열거형 변형 목록을 컨테이너 rename_all 규칙(기본 snake_case)으로 변환."""
     src = read(path)
     m = re.search(r"pub enum " + name + r"\s*\{", src)
     if not m:
         raise SystemExit(f"{path.name} {name} 열거형 없음")
+    rule = _rename_all_rule(
+        _container_serde_attrs(src, m.start()), f"{path.name} {name}") or "snake_case"
     variants = re.findall(r"^\s*(\w+),", _body(src, m.end()), re.M)
-    return [re.sub(r"(?<!^)(?=[A-Z])", "_", v).lower() for v in variants]
+    return [apply_rename_all(rule, v, f"{path.name} {name}") for v in variants]
 
 
 def ts_type(rust_type):
@@ -215,11 +300,22 @@ def generate():
 
 
 def main(argv):
+    # argparse로 인자를 엄격히 받는다: --chek 같은 오타가 검사 의도인데
+    # 파일 쓰기로 실행되는 사고를 막고(미지 인자는 종료코드 2),
+    # --check와 --stdout 동시 지정도 오류로 처리한다.
+    parser = argparse.ArgumentParser(
+        description="Rust IPC 구조체에서 src/ipc.generated.ts 생성")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="생성본이 최신인지 대조만(다르면 종료코드 1)")
+    mode.add_argument("--stdout", action="store_true",
+                      help="파일에 쓰지 않고 표준출력으로만")
+    args = parser.parse_args(argv)
     text = generate()
-    if "--stdout" in argv:
+    if args.stdout:
         sys.stdout.write(text)
         return 0
-    if "--check" in argv:
+    if args.check:
         current = GENERATED.read_text(encoding="utf-8") if GENERATED.exists() else None
         if current != text:
             print(f"FAIL: {GENERATED.relative_to(APP)}가 Rust 원본과 다릅니다. "

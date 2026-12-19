@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PickZero — AI 업체 통합 허브</title>
+<script>try{var t=localStorage.getItem("pickzero.theme");if(t==="dark"||t==="light"||t==="system")document.documentElement.dataset.theme=t;}catch(e){}</script>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <a class="skip-link" href="#main">본문으로 바로 가기</a>
 <div class="layout">
   <aside class="nav" aria-label="주 메뉴">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">F</span>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false"><defs><linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d4ed8"/><stop offset="1" stop-color="#0891b2"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="url(#brand-grad)"/><g stroke="#fff" stroke-opacity=".75" stroke-width="4.8"><line x1="50" y1="50" x2="71.2" y2="71.2"/><line x1="50" y1="50" x2="28.8" y2="71.2"/><line x1="50" y1="50" x2="28.8" y2="28.8"/><line x1="50" y1="50" x2="71.2" y2="28.8"/></g><g stroke="#fff" stroke-width="2.1"><circle cx="71.2" cy="71.2" r="9" fill="#f59e0b"/><circle cx="28.8" cy="71.2" r="9" fill="#34d399"/><circle cx="28.8" cy="28.8" r="9" fill="#f472b6"/><circle cx="71.2" cy="28.8" r="9" fill="#facc15"/></g><circle cx="50" cy="50" r="12.6" fill="#fff"/><circle cx="50" cy="50" r="6.6" fill="#1d4ed8"/></svg></span>
       <div><strong>PickZero</strong><small>AI 업체 통합 허브</small></div>
     </div>
     <nav id="nav-list" aria-label="화면 이동"></nav>
     <div class="nav-foot">
       <p id="nav-status" class="nav-status"><span class="dot dot-wait" aria-hidden="true"></span>확인 중입니다…</p>
       <p id="nav-quota" class="nav-quota"></p>
+      <p id="nav-task" class="nav-task" role="status" aria-live="polite" hidden></p>
       <p id="mock-badge" class="mock-badge" hidden>미리보기 모의 — 실제 AI 호출 없음</p>
     </div>
   </aside>
@@ -46,8 +48,10 @@
     </div>
   </div>
 </div>
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<noscript><p style="padding:20px">이 프로그램은 자바스크립트가 켜져 있어야 동작합니다.</p></noscript>
+<div id="live-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="live-alert" class="visually-hidden" role="alert" aria-atomic="true"></div>
+<div id="toast" class="toast" hidden><span id="toast-text"></span><span class="visually-hidden">Alt+T 키로 알림 버튼으로 이동할 수 있습니다.</span><span id="toast-actions" class="row"></span><button type="button" class="toast-close" id="toast-close" aria-label="알림 닫기" title="알림 닫기 (Alt+T로 알림으로 이동)">닫기</button></div>
+<noscript><p class="noscript-msg">이 프로그램은 자바스크립트가 켜져 있어야 동작합니다.</p></noscript>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -38,6 +38,11 @@
   python3 tools/holdout_gate.py --reproduce 10   # 기록 대조
   python3 tools/holdout_gate.py --reproduce 11
   python3 tools/holdout_gate.py --sensitivity 11 # 전체 참조 민감도
+
+종료코드: 0=통과, 1=게이트 탈락 후보 존재(후보 모드) 또는 재현 대조
+불일치(채택·탈락 집합/개수 어긋남, 문항별 차이 0.0004 초과),
+2=인자 오류(argparse). --sensitivity는 기록용 계산이라 0으로 끝난다.
+예외(파일 없음 등)는 트레이스백과 함께 1로 끝난다.
   python3 tools/holdout_gate.py 후보.json --ref-upto 10 [-o 결과.json]
   후보.json 형식: [{"id": "...", "category": "code:generate",
                     "text": "..."}]  (prompt 필드도 허용)
@@ -286,6 +291,23 @@ def sensitivity(n):
     }
 
 
+def exit_code_for(mode, result):
+    """결과를 종료코드로 바꾼다(순수 함수, 파일·문항 내용과 무관).
+
+    후보 모드는 탈락(failed>0)이 있으면 게이트를 통과하지 못한 것이므로
+    1이다. 재현 모드는 채택·탈락 집합이 기록과 같고 문항별 차이가
+    알려진 어긋남 상한(0.0004) 이내일 때만 0이다. 민감도는 기록용이라
+    항상 0이다(채택 세트를 사후 변경하지 않는다는 규칙과 짝)."""
+    if mode == "candidates":
+        return 1 if result.get("failed", 0) > 0 else 0
+    if mode == "reproduce":
+        ok = (result.get("selected_ids_match_recorded")
+              and result.get("failed_ids_match_recorded")
+              and result.get("per_item_max_diff", 1) <= 0.0004)
+        return 0 if ok else 1
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidates", nargs="?", help="후보 문항 JSON 파일")
@@ -300,10 +322,13 @@ def main():
                         help="전체 참조 기준 민감도 계산")
     args = parser.parse_args()
     if args.reproduce:
+        mode = "reproduce"
         result = reproduce(args.reproduce)
     elif args.sensitivity:
+        mode = "sensitivity"
         result = sensitivity(args.sensitivity)
     elif args.candidates:
+        mode = "candidates"
         candidates = normalize_candidates(json.loads(
             Path(args.candidates).read_text(encoding="utf-8")))
         result = run(candidates, upto=args.ref_upto,
@@ -314,7 +339,7 @@ def main():
     if args.out:
         Path(args.out).write_text(text + "\n", encoding="utf-8")
     print(text)
-    return 0
+    return exit_code_for(mode, result)
 
 
 if __name__ == "__main__":

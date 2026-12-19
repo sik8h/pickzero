@@ -52,14 +52,19 @@ description = "Enables the quota_get command without any pre-configured scope."
 commands.allow = ["quota_get"]
 
 [[permission]]
-identifier = "allow-history-list"
-description = "Enables the history_list command without any pre-configured scope."
-commands.allow = ["history_list"]
+identifier = "allow-history-snapshot"
+description = "Enables the history_snapshot command without any pre-configured scope."
+commands.allow = ["history_snapshot"]
 
 [[permission]]
-identifier = "allow-history-delete"
-description = "Enables the history_delete command without any pre-configured scope."
-commands.allow = ["history_delete"]
+identifier = "allow-history-delete-one"
+description = "Enables the history_delete_one command without any pre-configured scope."
+commands.allow = ["history_delete_one"]
+
+[[permission]]
+identifier = "allow-history-clear"
+description = "Enables the history_clear command without any pre-configured scope."
+commands.allow = ["history_clear"]
 
 [[permission]]
 identifier = "allow-settings-get"
@@ -112,6 +117,11 @@ description = "Enables the memory_correct command without any pre-configured sco
 commands.allow = ["memory_correct"]
 
 [[permission]]
+identifier = "allow-memory-preference-delete"
+description = "Enables the memory_preference_delete command without any pre-configured scope."
+commands.allow = ["memory_preference_delete"]
+
+[[permission]]
 identifier = "allow-memory-delete"
 description = "Enables the memory_delete command without any pre-configured scope."
 commands.allow = ["memory_delete"]
@@ -155,3 +165,8 @@ commands.allow = ["routing_stats"]
 identifier = "allow-conversation-clear"
 description = "Enables the conversation_clear command without any pre-configured scope."
 commands.allow = ["conversation_clear"]
+
+[[permission]]
+identifier = "allow-app-close-after-cancel"
+description = "Enables the app_close_after_cancel command without any pre-configured scope."
+commands.allow = ["app_close_after_cancel"]

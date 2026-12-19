@@ -5,16 +5,15 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
+import { CHROME, DIST, SHOTS, failIf, profileDir } from './capture_common.mjs';
 
-const CHROME = process.env.HOME + '/.cache/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-linux64/chrome-headless-shell';
-const DIST = process.env.HOME + '/workspace/free-ai-hub/app/dist';
-const OUT = process.env.HOME + '/workspace/free-ai-hub/app/screenshots/';
+const OUT = SHOTS + '/';
 const MIME = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.map':'application/json' };
 const server = createServer((req,res)=>{
   const name = new URL(req.url,'http://x').pathname.replace(/^\//,'') || 'index.html';
-  const fp = join(DIST, name);
-  if (!existsSync(fp)) { res.writeHead(404); return res.end(); }
+  const fp = resolve(DIST, name);
+  if ((fp !== resolve(DIST) && !fp.startsWith(resolve(DIST) + sep)) || !existsSync(fp)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, {'content-type': MIME[extname(fp)] || 'application/octet-stream'});
   res.end(readFileSync(fp));
 });
@@ -26,7 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const chrome = spawn(CHROME, [
   '--headless', `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1',
   '--window-size=1280,1600', '--hide-scrollbars', '--no-sandbox', '--disable-gpu',
-  '--user-data-dir=' + process.env.HOME + '/workspace/tmp/pickzero-holdout6-profile',
+  '--user-data-dir=' + profileDir('holdout6'),
   'about:blank',
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -120,5 +119,8 @@ await ev(`(()=>{const hs=[...document.querySelectorAll('h3')]; const h=hs.find(x
 await sleep(300);
 await shot('eval-holdout6-050-injected-render-light.png'); // 주입 렌더링: Windows 실화면 아님
 
+const overflow = await ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
+console.log('OVERFLOW_PX', overflow);
+failIf([...(verdict ? [] : ['판정 문구 없음']), ...(overflow === 0 ? [] : [`가로 넘침 ${overflow}px`])]);
 ws.close(); chrome.kill('SIGTERM'); server.close();
 console.log('DONE');

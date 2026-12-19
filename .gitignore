@@ -25,6 +25,27 @@ app/src-tauri/resources/model/tokenizer.json
 !.env.example
 *.key
 *.pem
+*.p12
+*.pfx
+*.keystore
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+# RS: 비밀 패턴 구멍 보강
+.npmrc
+.pypirc
+.netrc
+.envrc
+*.ppk
+*.kdbx
+*.ovpn
+*.gpg
+*.token
+*secret*.json
+credentials*
+id_ecdsa*
+*.authinfo
 
 # 로컬 데이터·잡파일
 *.log
@@ -37,3 +58,32 @@ tmp/
 *.part
 .DS_Store
 *.muse-github-snapshot-sync.json
+
+# 평가 문항 (블라인드 판정 가치 보호 — 공개본 제외와 동일 기준)
+# 문항·후보·게이트 파일은 어떤 트리에서도 커밋하지 않는다.
+**/eval_questions*.json
+**/*holdout*.json
+
+# 내부 문서 (운영 상태·검토 요청·내부 설계/감사 기록)
+# 공개본에 없는 내부 전용 파일이 실수로 커밋되는 것을 막는다.
+/STATE.md
+/REVIEW_REQUEST.md
+design/07_범위확장_통합표.md
+design/AAA_프로그램설계서.md
+design/PC실기검증_체크리스트.md
+design/보안회귀감사_*.md
+
+# 바이너리 (위 exe·msi·zip·dll·so·onnx·bin 외 추가분)
+# 캡처 PNG는 app/screenshots/만 추적 허용(위 주석 기준 유지),
+# 아이콘 PNG/ICO/ICNS는 generate_icon.py로 재생성한다.
+*.png
+!app/screenshots/*.png
+*.ico
+*.icns
+*.dylib
+*.pdb
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar

@@ -193,7 +193,11 @@ fn conditional_needs_confirm() {
             d.model
         };
         let e = check_call(d, base, model, false).unwrap_err();
-        assert!(e.starts_with("COST_GUARD_BLOCKED:"), "{id}: {e}");
+        // BR2: 조건부 확인 가능 차단만 표식을 단다.
+        assert!(
+            e.starts_with("COST_GUARD_BLOCKED:[확인 가능] "),
+            "{id}: {e}"
+        );
         assert!(check_call(d, base, model, true).is_ok(), "{id}");
     }
     // confirm이 있어도 명시 차단·정확 허용목록은 우회할 수 없다.
@@ -248,6 +252,8 @@ fn custom_unknown_or_paid_model_blocked_even_with_confirm() {
     ] {
         let e = check_model(c, base, bad).unwrap_err();
         assert!(e.starts_with("COST_GUARD_BLOCKED:"), "{bad}: {e}");
+        // BR2: 경성 차단은 확인 가능 표식이 없다.
+        assert!(!e.contains("[확인 가능]"), "{bad}: {e}");
         assert!(e.contains("확인(confirm)해도"), "{bad}: {e}");
         assert!(check_call(c, base, bad, true).is_err(), "{bad}");
         assert!(check_call(c, base, bad, false).is_err(), "{bad}");
@@ -411,9 +417,16 @@ fn official_host_exact_match_only() {
         let Some(host) = official_host(d.id) else {
             continue;
         };
+        // 공식 호스트+공식 경로(매니페스트 기본 주소)만 통과한다.
+        // cloudflare 기본 주소는 계정ID 자리표시자라 실제 계정 구간으로 바꾼다.
+        let official = if d.id == "cloudflare" {
+            "https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1".to_string()
+        } else {
+            d.base_url.to_string()
+        };
         assert!(
-            check_base_url(d, &format!("https://{host}/v1")).is_ok(),
-            "{} 공식 호스트 통과",
+            check_base_url(d, &official).is_ok(),
+            "{} 공식 호스트·경로 통과",
             d.id
         );
         assert!(
@@ -574,9 +587,9 @@ fn manifest_allow_beyond_ceiling_still_blocked() {
         ["glm-4.7-flash", "glm-4.5-flash", "glm-4.6v-flash"]
     );
     assert!(manifest_allow_models("없는업체").is_empty());
-    // 매니페스트 명시 차단 정확 항목 도출(glm-5.3-flash).
-    assert_eq!(manifest_exact_deny("glm"), ["glm-5.3-flash"]);
-    assert!(manifest_exact_deny("groq").is_empty());
+    // 매니페스트 deny 패턴 도출(glm 정확 차단 + 관용구 *).
+    assert_eq!(manifest_deny_patterns("glm"), ["glm-5.3-flash", "*"]);
+    assert_eq!(manifest_deny_patterns("groq"), ["*"]);
 }
 
 #[test]
@@ -611,4 +624,248 @@ fn default_models_pass_guard_except_cloudflare_placeholder() {
             assert!(r.is_ok(), "{} 기본 모델이 가드에 막힘: {:?}", d.id, r);
         }
     }
+}
+
+#[test]
+fn official_path_exact_match_only() {
+    // 결함10: 호스트만 맞고 경로가 틀린 주소는 저장·호출 모두 차단.
+    for d in crate::providers::PROVIDERS {
+        let Some(host) = official_host(d.id) else {
+            continue;
+        };
+        let Some(path) = official_path(d.id) else {
+            continue;
+        };
+        // 매니페스트 기본 주소 경로와 코드 표가 어긋나면 실패한다.
+        if d.id == "cloudflare" {
+            assert!(
+                d.base_url.contains("/client/v4/accounts/"),
+                "{}",
+                d.base_url
+            );
+            assert!(d.base_url.ends_with("/ai/v1"), "{}", d.base_url);
+        } else {
+            assert_eq!(d.base_url, format!("https://{host}{path}"), "{}", d.id);
+        }
+        for bad_path in [
+            "/v1/wrong",
+            "/wrong",
+            "",
+            "/",
+            "/v1/chat/completions",
+            "//v1",
+            "/./v1",
+            "/../v1",
+            "/%76%31",
+        ] {
+            // 공식 경로 자체와 같은 경우는 제외(예: /v1이 정답인 업체).
+            if bad_path == path {
+                continue;
+            }
+            let url = format!("https://{host}{bad_path}");
+            assert!(
+                check_base_url(d, &url).is_err(),
+                "{} 경로 차단: {url}",
+                d.id
+            );
+        }
+        // 끝 슬래시 1개는 허용한다(호출 URL 조립이 슬래시를 정리함).
+        if d.id != "cloudflare" {
+            assert!(
+                check_base_url(d, &format!("https://{host}{path}/")).is_ok(),
+                "{}",
+                d.id
+            );
+        }
+    }
+    // 대표 오입력: groq에 /v1만, gemini에 /v1beta, cohere에 /v1.
+    assert!(check_base_url(def("groq"), "https://api.groq.com/v1").is_err());
+    assert!(check_base_url(
+        def("gemini"),
+        "https://generativelanguage.googleapis.com/v1beta"
+    )
+    .is_err());
+    assert!(check_base_url(def("cohere"), "https://api.cohere.com/v1").is_err());
+    let e = check_base_url(def("groq"), "https://api.groq.com/v1").unwrap_err();
+    assert!(e.contains("경로"), "{e}");
+    assert!(e.contains("https://api.groq.com/openai/v1"), "{e}");
+    // cloudflare 계정 구간: 실제 구간만 허용, 자리표시자·추가 구간 차단.
+    let cf = def("cloudflare");
+    assert!(check_base_url(
+        cf,
+        "https://api.cloudflare.com/client/v4/accounts/abc-123_X/ai/v1"
+    )
+    .is_ok());
+    for bad in [
+        "https://api.cloudflare.com/client/v4/accounts/계정ID/ai/v1",
+        "https://api.cloudflare.com/client/v4/accounts//ai/v1",
+        "https://api.cloudflare.com/client/v4/accounts/a/b/ai/v1",
+        "https://api.cloudflare.com/client/v4/accounts/abc/ai/v2",
+        "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1/extra",
+    ] {
+        assert!(check_base_url(cf, bad).is_err(), "{bad}");
+    }
+    // 예외: custom·ollama는 경로 자유(화면에서 절차 고지).
+    assert!(check_base_url(def("custom"), "https://example.com/any/path/v9").is_ok());
+    assert!(check_base_url(def("ollama"), "http://127.0.0.1:11434/any/path").is_ok());
+}
+
+#[test]
+fn custom_nat64_and_embedded_ipv4_ranges_blocked() {
+    // BD2: NAT64·6to4·Teredo·IPv4 호환 표기는 품은 주소가 공개여도
+    // 변환·터널 경유 우회로라 대역 전체를 막는다.
+    let c = def("custom");
+    for url in [
+        "https://[64:ff9b::127.0.0.1]/v1",
+        "https://[64:ff9b::8.8.8.8]/v1",
+        "https://[64:ff9b:1::a9fe:a9fe]/v1",
+        "https://[2002:7f00:1::]/v1",
+        "https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/v1",
+        "https://[::8.8.8.8]/v1",
+        "https://[100::1]/v1",
+        "https://[2001:db8::1]/v1",
+    ] {
+        assert!(check_base_url(c, url).is_err(), "차단돼야 함: {url}");
+    }
+    assert!(check_base_url(c, "https://[2606:4700:4700::1111]/v1").is_ok());
+}
+
+#[test]
+fn resolved_ip_blocked_covers_rebinding_targets() {
+    // BD2: DNS 해석 결과 판정(리졸버 필터의 기준).
+    for ip in [
+        "127.0.0.1",
+        "10.0.0.5",
+        "172.16.0.5",
+        "192.168.0.10",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.0",
+        "::1",
+        "fe80::1",
+        "fd00::1",
+        "64:ff9b::a9fe:a9fe",
+        "64:ff9b::808:808",
+        "::ffff:127.0.0.1",
+        "2002:7f00:1::",
+    ] {
+        assert!(
+            resolved_ip_blocked(ip.parse().unwrap()),
+            "차단돼야 함: {ip}"
+        );
+    }
+    for ip in [
+        "8.8.8.8",
+        "1.1.1.1",
+        "2606:4700:4700::1111",
+        "::ffff:8.8.8.8",
+    ] {
+        assert!(
+            !resolved_ip_blocked(ip.parse().unwrap()),
+            "허용돼야 함: {ip}"
+        );
+    }
+}
+
+#[test]
+fn special_ranges_dh2_blocked_without_public_overblock() {
+    // DH2 결함1: 누락 특수대역 차단 + 정상 공인 오차단 회귀.
+    let c = def("custom");
+    for url in [
+        "https://[fec0::1]/v1",
+        "https://[feff::1]/v1",
+        "https://[::ffff:0:127.0.0.1]/v1",
+        "https://[::ffff:0:808:808]/v1", // 변환 표기는 공개 주소여도 차단
+        "https://[2001::1]/v1",          // Teredo 대역 잔여
+        "https://[2001:2::1]/v1",        // 벤치마크
+        "https://[2001:20::1]/v1",       // ORCHIDv2
+        "https://[2001:30::1]/v1",       // 드론 식별
+        "https://[2001:1::3]/v1",        // /23 잔여(예외 아님)
+        "https://[2001:4:113::1]/v1",    // AS112 예외 경계 밖
+        "https://[5f00::1]/v1",          // SRv6 SID
+        "https://[3fff::1]/v1",          // 문서용 3fff::/20(EK2)
+        "https://[3fff:0fff::1]/v1",     // 문서용 /20 상단 경계 안
+        "https://192.0.0.1/v1",
+        "https://192.0.0.170/v1", // NAT64 DNS64
+        "https://192.0.2.1/v1",   // TEST-NET-1
+        "https://198.51.100.1/v1",
+        "https://203.0.113.1/v1",
+        "https://192.88.99.1/v1", // 폐기 6to4 릴레이
+        "https://240.0.0.1/v1",
+        "https://255.255.255.255/v1",
+    ] {
+        assert!(check_base_url(c, url).is_err(), "차단돼야 함: {url}");
+    }
+    // 정상 공인·전역 도달 가능 예외는 허용한다(오차단 회귀).
+    for url in [
+        "https://8.8.8.8/v1",
+        "https://203.0.1.1/v1",    // TEST-NET-3 /24 밖 공인
+        "https://198.51.1.1/v1",   // TEST-NET-2 /24 밖 공인
+        "https://192.0.1.1/v1",    // 192.0.0.0/24·192.0.2.0/24 밖
+        "https://192.31.196.1/v1", // AS112 전역
+        "https://192.52.193.1/v1", // AMT 전역
+        "https://192.175.48.1/v1", // AS112 전역
+        "https://192.0.0.9/v1",    // PCP 애니캐스트 전역
+        "https://192.0.0.10/v1",   // TURN 애니캐스트 전역
+        "https://[2606:4700:4700::1111]/v1",
+        "https://[2001:4860:4860::8888]/v1", // /23 밖 공인
+        "https://[2001:1::1]/v1",
+        "https://[2001:1::2]/v1",
+        "https://[2001:3::1]/v1",
+        "https://[2001:4:112::1]/v1",
+        "https://[::ffff:8.8.8.8]/v1",
+        "https://[2620:4f:8000::1]/v1", // AS112 전역
+        "https://[3fff:1000::1]/v1",    // 3fff::/20 경계 밖 공인(EK2)
+        "https://[3ffe::1]/v1",         // 3fff::/20 아래쪽 공인
+    ] {
+        assert!(check_base_url(c, url).is_ok(), "허용돼야 함: {url}");
+    }
+    // 리졸버 판정(resolved_ip_blocked)도 같은 기준이다.
+    for ip in [
+        "fec0::1",
+        "::ffff:0:7f00:1",
+        "2001:20::1",
+        "2001:1::3",
+        "5f00::1",
+        "3fff::1",
+        "3fff:0abc::1",
+        "192.88.99.2",
+        "203.0.113.9",
+    ] {
+        assert!(resolved_ip_blocked(ip.parse().unwrap()), "차단: {ip}");
+    }
+    for ip in [
+        "2001:4860::8888",
+        "2001:1::1",
+        "203.0.1.1",
+        "192.0.0.9",
+        "3fff:1000::1",
+        "3ffe::1",
+    ] {
+        assert!(!resolved_ip_blocked(ip.parse().unwrap()), "허용: {ip}");
+    }
+}
+
+#[test]
+fn deny_wildcard_pattern_applies_at_runtime_dk2() {
+    // DK2 결함2: deny 접미사 패턴이 런타임에서 무시되면 안 된다.
+    assert!(deny_pattern_matches("*-flash", "glm-4.7-flash"));
+    assert!(deny_pattern_matches("*:cloud", "gemma4:cloud"));
+    assert!(deny_pattern_matches("*-cloud", "gpt-oss:120b-cloud"));
+    assert!(!deny_pattern_matches("*-flash", "glm-4.7-flash-lite"));
+    assert!(!deny_pattern_matches("*:free", "openai/gpt-oss-120b"));
+    // deny `*`는 "허용목록만 통과" 관용구라 그 자체로 막지 않는다.
+    assert!(!deny_pattern_matches("*", "openai/gpt-oss-120b"));
+    // 정확 항목은 정확 일치만 막는다.
+    assert!(deny_pattern_matches("glm-5.3-flash", "glm-5.3-flash"));
+    assert!(!deny_pattern_matches("glm-5.3-flash", "glm-5.3-flash-lite"));
+    // custom은 전 업체 deny를 합쳐 본다: ollama 클라우드 접미사
+    // 패턴이 custom 칸에서도 명시 차단으로 걸린다.
+    let custom = def("custom");
+    let e = check_model(custom, "https://api.example.com/v1", "gemma4:cloud").unwrap_err();
+    assert!(e.contains("명시 차단"), "{e}");
+    // ollama에도 매니페스트 deny 패턴이 적용된다.
+    let ollama = def("ollama");
+    assert!(check_model(ollama, ollama.base_url, "gemma4:cloud").is_err());
+    assert!(check_model(ollama, ollama.base_url, "llama3.1:8b").is_ok());
 }

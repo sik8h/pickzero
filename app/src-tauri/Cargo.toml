@@ -1,13 +1,15 @@
 [package]
 name = "pickzero"
-version = "0.6.5"
+version = "0.6.6"
 edition = "2021"
+# rust-toolchain.toml 고정 버전(1.100.1)과 맞춤. 올릴 때 함께 올릴 것.
+rust-version = "1.100"
 description = "PickZero - 무료 AI 통합 허브 (Tauri 2 + Rust 코어)"
 license = "MIT"
 
 [lib]
 name = "pickzero_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [[bin]]
 name = "pickzero"
@@ -48,3 +50,7 @@ keyring = { version = "3", features = ["windows-native"] }
 [profile.release]
 strip = true
 opt-level = "s"
+lto = "fat"
+codegen-units = 1
+debug = 0
+incremental = false

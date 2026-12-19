@@ -1,4 +1,4 @@
-# 임베딩 모델·런타임 고지 (0.6.4)
+# 임베딩 모델·런타임 고지 (0.6.6)
 
 PickZero의 분야 분류 3층은 아래 트랜스포머 임베딩 모델을 동봉합니다.
 
@@ -32,6 +32,9 @@ PickZero의 분야 분류 3층은 아래 트랜스포머 임베딩 모델을 동
   앱 로컬 동봉 방식으로 포함했습니다.
 
 VC 런타임 DLL은 오픈소스가 아니며 Microsoft 재배포 조건이 적용됩니다.
-조건과 그 밖의 제3자 고지(모델·ONNX Runtime·Rust 크레이트·아이콘)는
-같은 폴더의 THIRD_PARTY_NOTICES.md를 참조하세요. PickZero 자체 코드는
+배포 주체의 Visual Studio 라이선스 보유(재배포 자격)는 확인되지
+않았으며, 보유하고 있다고 주장하지 않습니다. 공개 배포 전 보유 확인이
+필요하고, 확인이 안 되면 공식 vc_redist 부트스트랩 방식으로 바꿔야
+합니다. 조건과 그 밖의 제3자 고지(모델·ONNX Runtime·Rust 크레이트·
+아이콘)는 같은 폴더의 THIRD_PARTY_NOTICES.md를 참조하세요. PickZero 자체 코드는
 MIT License(같은 폴더 LICENSE-MIT.txt)입니다.

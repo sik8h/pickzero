@@ -24,22 +24,6 @@
     },
     {
       "if": {
-        "properties": {
-          "freeTier": {
-            "const": "local"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "keyRef": {
-            "const": "none"
-          }
-        }
-      }
-    },
-    {
-      "if": {
         "not": {
           "properties": {
             "freeTier": {
@@ -97,8 +81,7 @@
             "properties": {
               "type": {
                 "enum": [
-                  "api_key",
-                  "login"
+                  "api_key"
                 ]
               }
             },
@@ -108,27 +91,135 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "limits": {
+            "properties": {
+              "unknown": {
+                "const": true
+              }
+            },
+            "required": [
+              "unknown"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "selfLimits"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "id": {
+            "const": "custom"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "keyUrl": {
+            "const": ""
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "id": {
+              "const": "custom"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "keyUrl": {
+            "pattern": "^https://[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:/[^\\s\\\\{}#?]*)?$",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "id": {
+              "const": "custom"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "defaultModel": {
+            "pattern": "^\\S+$",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "id": {
+            "const": "custom"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "allowModels": {
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   ],
-  "description": "선언형 어댑터 정의 v1.2.0. API 키 원문은 절대 넣지 않는다(keyRef만). 1.2.0: auth(인증 방식)·note·resetNote·defaultModel 필수 추가, 업체 정보 원본 단일화. 근거: design/02_어댑터_비용가드.md",
+  "description": "선언형 어댑터 정의 v1.2.0. API 키 원문은 절대 넣지 않는다(키 보관 이름은 업체 id, 매니페스트에 적지 않음. keyRef는 죽은 필드라 제거). 1.2.0: auth(인증 방식)·note·resetNote·defaultModel 필수 추가, 업체 정보 원본 단일화. 후속 반영: selfLimits(공식 한도 미공개·부분 미공개 차원의 보수적 자체 상한 단일 원본, rpm/rpd/tpm/tpd/monthlyCalls/monthlyTokens/cumulativeTokens)·verifiedAtKind(verifiedAt 의미 구분)·limits.unknownKind(null 의미 구분)·경고 코드 expiry-30d/cloud-model-blocked/korea-payment-unverified 추가. 근거: design/02_어댑터_비용가드.md 후속 반영(2026-12-19): keyUrl 형식검사(custom만 빈 문자열, 그 외 https 필수)·selfLimits tpm 필수(null 금지)·allow/deny 중복/겹침/패턴 문법 의미검사·verifiedAt 미래 거부와 90일 재확인 경고(화면 배너)·sourceUrls 선택 필드(현행 번들 전부 부재, 있을 때만 형식검사). EO2 후속: 안전·과금 항목은 코드 정본표(PROVIDER_CANONICAL)와 대조해 매니페스트 단독 변경을 격리하고, baseUrl 빈 호스트·포트 범위, keyUrl/sourceUrls 포트 범위, auth login·preChecks expiry-not-passed 제외, 공백문자열 거부를 스키마·코드 양쪽에 맞췄다.",
   "properties": {
     "allowModels": {
-      "description": "무료 허용 모델 목록. 정확 일치만 통과(접두사·접미사 계열 규칙 없음)",
+      "description": "무료 허용 모델 목록. 정확 일치만 통과(접두사·접미사 계열 규칙 없음). 대소문자 무시 중복 금지, 정확 허용 업체는 와일드카드 금지(패턴형 openrouter·ollama·custom만 예외, 코드 검증)",
       "items": {
         "minLength": 1,
+        "pattern": "^\\S+$",
         "type": "string"
       },
       "minItems": 1,
-      "type": "array"
+      "type": "array",
+      "uniqueItems": true
     },
     "auth": {
       "additionalProperties": false,
-      "description": "인증 방식. api_key=키 방식, none=로컬(ollama) 전용, login=웹 로그인 세션(자리만 마련, 현행 검증에서 명시 거부)",
+      "description": "인증 방식. api_key=키 발급 업체, none=로컬(ollama) 전용. login(웹 로그인 세션 재사용)은 미지원이라 스키마·코드 검증 모두 명시 거부한다(EO2 결함5)",
       "properties": {
         "type": {
           "enum": [
             "api_key",
-            "login",
             "none"
           ],
           "type": "string"
@@ -140,8 +231,8 @@
       "type": "object"
     },
     "baseUrl": {
-      "description": "API 주소. {accountId} 같은 자리표시자 허용. 키를 주소에 넣지 않는다",
-      "pattern": "^https?://",
+      "description": "API 주소. 호스트 라벨·자리표시자({accountId}·{host})·포트(1~65535)까지 패턴으로 검사하고 빈 호스트·userinfo·쿼리·프래그먼트·역슬래시·공백을 거부한다(코드 manifest.rs host_of와 동일, EO2 결함5). 경로·포트까지 코드 정본표와 대조해 매니페스트 단독 변경은 격리한다. 키를 주소에 넣지 않는다",
+      "pattern": "^https?://(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?|\\{[A-Za-z][A-Za-z0-9]*\\})(?:\\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?|\\{[A-Za-z][A-Za-z0-9]*\\}))*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:/(?:[^\\s\\\\?#{}]|\\{[A-Za-z][A-Za-z0-9]*\\})*)?$",
       "type": "string"
     },
     "defaultEnabled": {
@@ -150,22 +241,37 @@
       "type": "boolean"
     },
     "defaultModel": {
-      "description": "기본 모델명. 정확 허용목록 업체는 allowModels 안의 모델이어야 하고(코드 검증), custom은 수동 등록이라 빈 문자열 허용",
+      "anyOf": [
+        {
+          "const": ""
+        },
+        {
+          "pattern": "^\\S+$",
+          "type": "string"
+        }
+      ],
+      "description": "기본 모델명. 정확 허용목록 업체는 allowModels 안의 모델이어야 하고(코드 검증), custom은 수동 등록이라 빈 문자열 허용. 공백 포함·공백문자열 금지, 빈 값은 custom만(allOf·코드 검증, RQ 결함10)",
       "type": "string"
     },
     "denyModelPatterns": {
-      "description": "차단 패턴. 허용보다 우선. 기본값은 전부 차단([\"*\"]) 후 허용목록만 통과",
+      "description": "차단 패턴. 허용보다 우선. 기본값은 전부 차단([\"*\"]) 후 허용목록만 통과. 문법은 정확 이름·*·*:접미사·*-접미사만 허용하고, 정확 차단이 allowModels와 겹치면 거부(코드 검증)",
       "items": {
         "minLength": 1,
+        "pattern": "^\\S+$",
         "type": "string"
       },
-      "type": "array"
+      "type": "array",
+      "uniqueItems": true
     },
     "denyNote": {
+      "description": "차단·미확인 설명. 공백문자열 금지",
+      "pattern": "\\S",
       "type": "string"
     },
     "displayName": {
+      "description": "공백문자열 금지(빈 카드 방지, 코드 검증과 동일)",
       "minLength": 1,
+      "pattern": "\\S",
       "type": "string"
     },
     "executor": {
@@ -191,19 +297,24 @@
       "pattern": "^[a-z][a-z0-9-]*$",
       "type": "string"
     },
-    "keyRef": {
-      "description": "Credential Manager/DPAPI 보관 이름. 로컬은 none. 키 원문 금지",
-      "pattern": "^([a-z][a-z0-9-]*|none)$",
-      "type": "string"
-    },
     "keyUrl": {
-      "description": "키 발급 페이지 평문 URL. 로컬은 빈 문자열 허용",
+      "anyOf": [
+        {
+          "const": ""
+        },
+        {
+          "pattern": "^https://[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:/[^\\s\\\\{}#?]*)?$",
+          "type": "string"
+        }
+      ],
+      "description": "키 발급 페이지 평문 URL. custom만 빈 문자열, 그 외 업체는 ollama(다운로드 페이지) 포함 https 필수(allOf 검사). 호스트는 점 있는 도메인·라벨 규칙(영숫자·하이픈, 하이픈 시작/끝 금지)까지 패턴으로 검사하고, 자리표시자·userinfo·쿼리·프래그먼트·역슬래시·공백 금지. 포트 범위(1~65535) 등 패턴으로 못 잡는 부분은 코드 검증(manifest.rs check_https_url)이 병행한다(CP2)",
       "type": "string"
     },
     "limits": {
       "additionalProperties": false,
       "properties": {
         "days": {
+          "description": "체험 기간(일). 있으면 warnings에 expiry-{days}d 경고 코드 필수(만료일 자동 검사는 미구현, 경고+직접 확인만)",
           "minimum": 0,
           "type": [
             "integer",
@@ -260,12 +371,23 @@
           ]
         },
         "unknown": {
-          "description": "공식 한도 미공개면 true. 보수적 자체 상한을 함께 적는다",
+          "description": "공식 한도 미공개면 true. 이 경우 공식 수치는 전부 null이고 보수적 자체 상한은 selfLimits에 적는다",
           "type": "boolean"
+        },
+        "unknownKind": {
+          "description": "limits 수치 null의 의미 구분. unpublished=공식 한도 미공개(unknown=true, selfLimits 필수), not-applicable=해당 없음(로컬 전용, 수치 전부 null), partial=일부만 확인, none=전부 확인. 수치 구성과 어긋나면 코드 검증에서 거부",
+          "enum": [
+            "unpublished",
+            "not-applicable",
+            "partial",
+            "none"
+          ],
+          "type": "string"
         }
       },
       "required": [
-        "unknown"
+        "unknown",
+        "unknownKind"
       ],
       "type": "object"
     },
@@ -275,7 +397,7 @@
       "type": "string"
     },
     "modality": {
-      "description": "작업 종류. 카운터 단위가 달라 채팅 매니페스트를 다른 종류 호출에 재사용 금지",
+      "description": "작업 종류. 현행 정본은 전 업체 chat이며, chat이 아닌 값은 코드 정본 대조에서 그 업체만 격리 차단한다(EO2 결함1·2). 카운터 단위가 달라 채팅 매니페스트를 다른 종류 호출에 재사용 금지",
       "enum": [
         "chat",
         "search",
@@ -286,8 +408,9 @@
       "type": "string"
     },
     "note": {
-      "description": "업체 화면 안내문(과금 가능성 등 정직 고지 포함)",
+      "description": "업체 화면 안내문(과금 가능성 등 정직 고지 포함) 공백문자열 금지(빈 카드 방지, 코드 검증과 동일)",
       "minLength": 1,
+      "pattern": "\\S",
       "type": "string"
     },
     "on402": {
@@ -315,7 +438,7 @@
       "type": "object"
     },
     "preChecks": {
-      "description": "호출 전 검사 코드. model-allowlist는 로컬 외 필수(allOf 검사)",
+      "description": "호출 전 검사 코드. model-allowlist는 로컬 외 필수(allOf 검사). expiry-not-passed는 만료 검사가 미구현이라 스키마·코드 검증 모두 선언을 거부한다(EO2 결함5). 현행 업체별 선언은 코드 정본표와 대조한다",
       "items": {
         "enum": [
           "model-allowlist",
@@ -327,7 +450,6 @@
           "counter-tokens",
           "no-paid-fallback-array",
           "user-confirmed-free-quota-only",
-          "expiry-not-passed",
           "sensitive-pattern",
           "step-limit"
         ],
@@ -347,9 +469,73 @@
       "type": "string"
     },
     "resetNote": {
-      "description": "한도 초기화 안내문",
+      "description": "한도 초기화 안내문 공백문자열 금지(빈 카드 방지, 코드 검증과 동일)",
       "minLength": 1,
+      "pattern": "\\S",
       "type": "string"
+    },
+    "selfLimits": {
+      "additionalProperties": false,
+      "description": "보수적 자체 상한(공식값 아님). selfLimits가 있으면 tpm 필수(분당 토큰 무차단 금지). 공식 미공개 업체는 rpm·rpd·tpm·tpd 필수, 부분 확인 업체는 빠진 차원만 막는 용도로 허용(로컬 제외). 단일 원본이며 quota_limits 변환에 공식 한도와 작은 쪽으로 반영된다. 수치가 있으면 preChecks에 대응 counter 선언 필수(코드 검증)",
+      "properties": {
+        "cumulativeTokens": {
+          "description": "누적 토큰 자체 상한(체험 크레딧 풀). 모르면 null 또는 생략",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "monthlyCalls": {
+          "description": "월간 요청 자체 상한. 모르면 null 또는 생략",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "monthlyTokens": {
+          "description": "월간 토큰 자체 상한. 모르면 null 또는 생략",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rpd": {
+          "description": "하루 자체 상한. 모르면 null 또는 생략",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rpm": {
+          "description": "분당 자체 상한. 모르면 null 또는 생략",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tpd": {
+          "description": "하루 토큰 자체 상한. 모르면 null 또는 생략",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tpm": {
+          "description": "분당 토큰 자체 상한. selfLimits가 있으면 필수이며 null 금지(분당 토큰 무차단 금지, 코드 검증과 동일)",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tpm"
+      ],
+      "type": "object"
     },
     "skillScores": {
       "additionalProperties": {
@@ -389,20 +575,30 @@
       "type": "object"
     },
     "sourceUrls": {
-      "description": "공식 원문 평문 URL",
+      "description": "공식 원문 평문 URL. 선택 필드이며 현행 번들 11곳 모두 부재가 정상이다(근거 URL을 지어내 채우지 않음). 있을 때는 빈 배열·중복 금지, https·점 있는 호스트·라벨 규칙을 패턴으로 검사하고 자리표시자·userinfo·프래그먼트·역슬래시·공백 금지(쿼리는 허용). 포트 범위 등 패턴으로 못 잡는 부분은 코드 검증이 병행한다(CP2)",
       "items": {
-        "pattern": "^https://",
+        "pattern": "^https://[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:/[^\\s\\\\{}#]*)?(?:\\?[^\\s\\\\{}#]*)?$",
         "type": "string"
       },
-      "type": "array"
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
     },
     "verifiedAt": {
-      "description": "공식 원문 확인일(YYYY-MM-DD). 90일 지나면 재확인 경고",
+      "description": "확인 기준일(YYYY-MM-DD, 실제 달력 날짜, 확인·작성한 날의 현지 날짜 규약). 의미는 verifiedAtKind가 구분한다. UTC 오늘보다 이틀 이상 미래인 날짜는 코드 검증에서 거부하고(하루 앞선 현지 날짜 표기는 허용), 90일 초과 시 재확인 경고(진단 로그, 폴백 아님)를 낸다",
       "format": "date",
       "type": "string"
     },
+    "verifiedAtKind": {
+      "description": "verifiedAt의 의미. official=공식 원문 확인일, authored=매니페스트 작성 기준일(custom 전용, 공식 확인일 아님). custom은 authored만, 그 외 업체는 official만 허용(코드 검증)",
+      "enum": [
+        "official",
+        "authored"
+      ],
+      "type": "string"
+    },
     "warnings": {
-      "description": "화면 배지 코드",
+      "description": "화면 배지 코드. expiry-{days}d는 limits.days와 짝을 이루고, cloud-model-blocked는 로컬 업체의 클라우드 모델 차단 표시(local 업체에 auto-charge-risk 금지), korea-payment-unverified는 한국 카드 결제 가능 여부 미확정 표시",
       "items": {
         "enum": [
           "free-models-not-for-production",
@@ -415,7 +611,10 @@
           "expiry-90d",
           "payment-method-required",
           "korea-signup-unverified",
-          "model-license-check"
+          "model-license-check",
+          "expiry-30d",
+          "cloud-model-blocked",
+          "korea-payment-unverified"
         ],
         "type": "string"
       },
@@ -430,7 +629,6 @@
     "executor",
     "modality",
     "baseUrl",
-    "keyRef",
     "keyUrl",
     "freeTier",
     "allowModels",
@@ -445,7 +643,8 @@
     "auth",
     "note",
     "resetNote",
-    "defaultModel"
+    "defaultModel",
+    "verifiedAtKind"
   ],
   "title": "PickZero 어댑터 매니페스트",
   "type": "object",

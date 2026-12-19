@@ -10,7 +10,10 @@ export interface AppInfo {
   version: string;
   os: string;
   mock: boolean;
+  mock_env: boolean;
   manifest_warning: string | null;
+  classifier_degraded: boolean;
+  db_repair_warning: string | null;
 }
 
 export interface ProviderView {
@@ -20,20 +23,34 @@ export interface ProviderView {
   key_url: string;
   base_url: string;
   model: string;
+  default_base_url: string;
+  default_model: string;
+  base_url_saved: boolean;
+  model_saved: boolean;
   connected: boolean;
   last4: string | null;
+  key_state: string;
   conditional: boolean;
   local: boolean;
   disabled_reason: string | null;
   cooldown_until: string | null;
   today_count: number;
   rpd_limit: number | null;
+  rpd_used: number;
+  rpd_limit_is_self_cap: boolean;
+  rpd_limit_origin: string;
+  manifest_warning: string | null;
+  manifest_notice: string | null;
   warnings: string[];
+  excluded_kind: string | null;
+  excluded_reason: string | null;
 }
 
 export interface OllamaDetectResult {
   running: boolean;
   models: string[];
+  models_truncated: boolean;
+  cloud_excluded: number;
   version: string | null;
   message: string | null;
   mock: boolean;
@@ -42,14 +59,19 @@ export interface OllamaDetectResult {
 export interface SetKeyResult {
   connected: boolean;
   last4: string | null;
+  verified: boolean;
 }
 
 export interface DeleteKeyResult {
   connected: boolean;
+  key_deleted: boolean;
+  key_delete_state: string;
 }
 
 export interface TestResult {
   ok: boolean;
+  kind: string;
+  error_code: string | null;
   latency_ms: number;
   model: string;
   message: string;
@@ -63,6 +85,12 @@ export interface ClassifyResult {
   evidence: string[];
 }
 
+export type ClassifyView = ClassifyResult & {
+  learned_flip: boolean;
+  learned_from_code: string | null;
+  learned_from_label: string | null;
+};
+
 export interface RouteCandidate {
   provider: string;
   name: string;
@@ -70,6 +98,7 @@ export interface RouteCandidate {
   score: number;
   connected: boolean;
   excluded_reason: string | null;
+  excluded_kind: string | null;
 }
 
 export interface RoutePreview {
@@ -85,6 +114,7 @@ export interface Attempt {
   model: string;
   status: string;
   message: string;
+  error_code: string | null;
   latency_ms: number;
 }
 
@@ -94,6 +124,7 @@ export interface Answer {
   model: string;
   text: string;
   latency_ms: number;
+  finish_reason: string | null;
 }
 
 export interface ChatResult {
@@ -109,10 +140,17 @@ export interface QuotaView {
   name: string;
   today_count: number;
   rpd_limit: number | null;
+  rpd_used: number;
+  rpd_limit_is_self_cap: boolean;
+  local: boolean;
+  conditional: boolean;
+  warnings: string[];
   percent: number | null;
   disabled_reason: string | null;
   cooldown_until: string | null;
   reset_note: string;
+  reset_kind: string;
+  next_reset_at: number | null;
   rpm_limit: number | null;
   rpm_used: number | null;
   tpm_limit: number | null;
@@ -122,8 +160,21 @@ export interface QuotaView {
   tpd_limit: number | null;
   tpd_used: number | null;
   neurons_limit: number | null;
+  monthly_tokens_limit: number | null;
+  monthly_tokens_used: number | null;
+  cumulative_tokens_limit: number | null;
+  cumulative_tokens_used: number | null;
+  rpd_limit_origin: string;
+  rpm_limit_origin: string;
+  tpm_limit_origin: string;
+  tpd_limit_origin: string;
+  monthly_limit_origin: string;
+  monthly_tokens_limit_origin: string;
+  cumulative_tokens_limit_origin: string;
+  neurons_limit_origin: string;
   limit_note: string | null;
   manifest_warning: string | null;
+  manifest_notice: string | null;
   warning: boolean;
 }
 
@@ -143,6 +194,7 @@ export interface ChatCancelResult {
 export interface SensitiveFound {
   kind: string;
   label: string;
+  count: number;
 }
 
 export interface SensitiveScanResult {
@@ -153,10 +205,12 @@ export interface StreamEventPayload {
   request_id: string;
   type: string;
   provider: string | null;
+  model: string | null;
   text: string | null;
   message: string | null;
   specialty: string | null;
   label: string | null;
+  finish_reason: string | null;
 }
 
 export interface HistoryView {
@@ -167,6 +221,11 @@ export interface HistoryView {
   model: string;
   status: string;
   preview: string;
+}
+
+export interface HistorySnapshot {
+  items: HistoryView[];
+  total: number;
 }
 
 export interface DeleteHistoryResult {
@@ -192,7 +251,7 @@ export interface ConversationClearResult {
 }
 
 export type RoutePreviewFull = RoutePreview & {
-  classify: ClassifyResult;
+  classify: ClassifyView;
 };
 
 export type ChatSendResult = ChatResult & {
@@ -204,12 +263,13 @@ export interface StreamStartResult {
   conversation_id: string | null;
   specialty: string;
   label: string;
-  classify: ClassifyResult;
+  classify: ClassifyView;
 }
 
 export interface Onboarding {
   done: boolean;
   step: number;
+  provider: string | null;
 }
 
 export interface Correction {
@@ -226,6 +286,8 @@ export interface Preference {
   code: string;
   label: string;
   weight: number;
+  manual_weight: number;
+  learned_weight: number;
   updated_at: string;
 }
 
@@ -239,12 +301,24 @@ export interface MemoryClearResult {
   deleted_preferences: number;
 }
 
+export interface PreferenceDeleteResult {
+  deleted: number;
+  code: string;
+  weight: number;
+  manual_weight: number;
+  learned_weight: number;
+}
+
 export interface McpEntryView {
   id: string;
   name: string;
   description: string;
   allowed: boolean;
   verified: boolean;
+  consentable: boolean;
+  has_consent: boolean;
+  scope: string;
+  definition_hash: string;
   blocked_reason: string | null;
 }
 
@@ -253,7 +327,9 @@ export interface SkillMeta {
   title: string;
   description: string;
   size_bytes: number;
-  sensitive_labels: string[];
+  modified_unix_ms: number;
+  content_hash: string;
+  sensitive_found: SkillSensitiveFound[];
   blocked_reason: string | null;
 }
 
@@ -261,11 +337,15 @@ export interface SkillListResult {
   root: string;
   skills: SkillMeta[];
   truncated: boolean;
+  skipped_links: number;
+  skipped_unreadable: number;
+  skipped_bad_paths: number;
 }
 
 export interface SkillSensitiveFound {
   kind: string;
   label: string;
+  count: number;
 }
 
 export interface SkillBody {
@@ -274,6 +354,8 @@ export interface SkillBody {
   description: string;
   body: string;
   size_bytes: number;
+  content_hash: string;
+  modified_unix_ms: number;
   sensitive_found: SkillSensitiveFound[];
 }
 
@@ -304,11 +386,19 @@ export interface RoutingDayStats {
 }
 
 export interface RoutingStats {
+  since_unix: number;
+  generated_at: string;
   total: number;
   questions: number;
   questions_today: number;
   succeeded: number;
   failed: number;
+  eligible_total: number;
+  eligible_succeeded: number;
+  excluded_blocked: number;
+  excluded_cancelled: number;
+  excluded_mock: number;
+  excluded_test: number;
   success_rate: number;
   avg_latency_ms: number | null;
   avg_confidence: number | null;
@@ -405,12 +495,13 @@ export interface EvalReport {
 
 /** error.rs ERROR_CODES 엄격 미러 (contract.ts와 같은 집합). */
 export const IPC_ERROR_CODES = [
-  "BILLING_CONFIRM_REQUIRED", "CANCELLED", "CONFIRM_REQUIRED", "COST_GUARD_BLOCKED",
-  "DEVELOPER_MODE_REQUIRED", "EMPTY_RESPONSE", "INTERNAL", "INVALID_INPUT",
-  "KEY_INVALID", "MANIFEST_FALLBACK", "MCP_UNVERIFIED", "NETWORK",
-  "NOT_CONNECTED", "PARTIAL_RESPONSE", "PAYMENT_REQUIRED", "PROVIDER_ERROR",
-  "QUOTA_EXCEEDED", "SENSITIVE_CONFIRM_REQUIRED", "SESSION_BUSY", "SESSION_LIMIT",
-  "SKILL_INVALID_ENCODING", "SKILL_NOT_FOUND", "SKILL_PATH_BLOCKED", "SKILL_READ_FAILED",
-  "SKILL_ROOT_NOT_FOUND", "SKILL_TOO_LARGE", "STREAM_LIMIT", "TIMEOUT",
+  "ANSWER_TOO_LARGE", "BILLING_CONFIRM_REQUIRED", "CANCELLED", "CONFIRM_REQUIRED",
+  "COST_GUARD_BLOCKED", "DEVELOPER_MODE_REQUIRED", "EMPTY_RESPONSE", "INTERNAL",
+  "INVALID_INPUT", "KEY_INVALID", "MANIFEST_FALLBACK", "MCP_UNVERIFIED",
+  "MOCK_MODE_BLOCKED", "NETWORK", "NOT_CONNECTED", "PARTIAL_RESPONSE",
+  "PAYMENT_REQUIRED", "PROVIDER_ERROR", "QUOTA_EXCEEDED", "SENSITIVE_CONFIRM_REQUIRED",
+  "SESSION_BUSY", "SESSION_LIMIT", "SKILL_INVALID_ENCODING", "SKILL_NOT_FOUND",
+  "SKILL_PATH_BLOCKED", "SKILL_READ_FAILED", "SKILL_ROOT_NOT_FOUND", "SKILL_TOO_LARGE",
+  "STREAM_LIMIT", "TIMEOUT",
 ] as const;
 export type IpcErrorCodeStrict = (typeof IPC_ERROR_CODES)[number];

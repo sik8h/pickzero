@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: PickZero 버전
-      placeholder: 예) 0.6.5
+      placeholder: 예) 0.6.6
     validations:
       required: true
   - type: input
@@ -50,6 +50,10 @@ body:
         - 자동 전환·동시 비교
         - 비용가드·과금 경고
         - Ollama 로컬
+        - 기록·내보내기
+        - 메모리(분야 교정)
+        - 설정
+        - MCP·스킬
         - 화면·접근성
         - 설치·실행
         - 문서

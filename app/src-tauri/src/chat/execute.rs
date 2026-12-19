@@ -8,32 +8,73 @@ struct AttemptOutcome {
     answer: Option<Answer>,
     /// true면 다음 후보로 전환하지 않는다(기록 실패·부분수신 등 중복 한도 방지).
     terminal: bool,
+    /// 모호 실패(BD2): 접수됐을 수 있어 전환 시 중복 소모 고지가 필요하다.
+    ambiguous: bool,
 }
 
 /// 시도 결과 표시 1건(일반/비교 공용 생성 지점).
+/// error_code를 명시하지 않으면 message의 등록 코드 접두사에서 뽑고,
+/// 그래도 없으면 null이다(성공·코드 없는 차단). 명시 코드와
+/// 코드 모양 접두사가 미등록이면 err()와 같은 규칙으로 INTERNAL로
+/// 강등한다(DI2: 구조화 필드로 강등을 우회하지 못한다).
 pub(super) fn attempt(
     candidate: &Candidate,
     status: &str,
     message: String,
     latency_ms: i64,
 ) -> Attempt {
+    attempt_with_code(candidate, status, message, None, latency_ms)
+}
+
+pub(super) fn attempt_with_code(
+    candidate: &Candidate,
+    status: &str,
+    message: String,
+    error_code: Option<&str>,
+    latency_ms: i64,
+) -> Attempt {
+    let prefix = message.split(':').next().unwrap_or("");
+    let derived = crate::error::ERROR_CODES
+        .iter()
+        .copied()
+        .find(|code| *code == prefix);
+    // "CODE:메시지" 모양인데 미등록 코드인 접두사는 코드 없는
+    // 차단(null)이 아니라 INTERNAL 강등 대상이다(DI2).
+    let code_like_unregistered = derived.is_none()
+        && message.contains(':')
+        && prefix.len() >= 3
+        && prefix
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && prefix.starts_with(|c: char| c.is_ascii_uppercase());
+    let normalized = error_code
+        .map(crate::error::normalize_error_code)
+        .or(derived)
+        .or(code_like_unregistered.then_some("INTERNAL"));
     Attempt {
         provider: candidate.def.id.to_string(),
         name: candidate.def.name.to_string(),
         model: candidate.model.clone(),
         status: status.to_string(),
         message,
+        error_code: normalized.map(str::to_string),
         latency_ms,
     }
 }
 
-fn answer(candidate: &Candidate, text: String, latency_ms: i64) -> Answer {
+fn answer(
+    candidate: &Candidate,
+    text: String,
+    latency_ms: i64,
+    finish_reason: Option<String>,
+) -> Answer {
     Answer {
         provider: candidate.def.id.to_string(),
         name: candidate.def.name.to_string(),
         model: candidate.model.clone(),
         text,
         latency_ms,
+        finish_reason,
     }
 }
 
@@ -42,15 +83,8 @@ fn blocked_outcome(candidate: &Candidate, message: String, terminal: bool) -> At
         attempt: attempt(candidate, "blocked", message, 0),
         answer: None,
         terminal,
+        ambiguous: false,
     }
-}
-
-/// 호출 전 비용가드 검사 방식. 일반/비교/스트리밍은 모델·호스트만
-/// 다시 보고(check_model), 업체 테스트는 조건부 confirm까지 본다.
-#[derive(Clone, Copy)]
-pub(crate) enum GuardCheck {
-    Model,
-    Call { confirm: bool },
 }
 
 /// 키 없음·읽기 실패 문구. 업체 테스트만 기존 화면 문구를 유지한다.
@@ -64,7 +98,10 @@ pub(crate) enum KeyWording {
 pub(crate) struct PrepareOptions<'a> {
     /// usage 목적 구분(chat|test).
     pub purpose: &'a str,
-    pub guard: GuardCheck,
+    /// 조건부 업체 confirm 인정 여부. 전 경로가 check_call로
+    /// 모델·호스트·조건부까지 다시 본다(SU10: 쓰이지 않던
+    /// GuardCheck::Model 변형과 어긋난 주석을 제거했다).
+    pub guard_confirm: bool,
     pub key_wording: KeyWording,
     /// 예약 terminal(기록 실패 등) 차단 기록까지 실패하면 문구를
     /// 기록 실패로 바꿀지. 일반/비교만 true이고, 스트리밍·업체
@@ -87,6 +124,8 @@ pub(crate) struct BlockedAttempt {
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum BlockedStage {
     Guard,
+    /// 호출 직전 재조회에서 비활성·쿨다운으로 막힘(T2).
+    Health,
     Key,
     /// 업체 테스트 키 읽기 실패: 기록 없이 원래 오류를 그대로 반환한다.
     KeyReadError,
@@ -100,6 +139,11 @@ pub(crate) struct PreparedAttempt {
     pub usage_id: i64,
     pub warn80: bool,
     pub input_tokens: i64,
+    /// 후보 스냅샷을 DB와 대조한 실제 키 경로인지(record_outcome 재대조용).
+    pub snapshot_verified: bool,
+    /// 시도 시작 전 건강 상태 값(성공 시 조건부 해제 CAS 기준, T2).
+    pub disabled_before: Option<String>,
+    pub cooldown_before: Option<String>,
 }
 
 /// 호출 직전 키 해결. 모의 모드이거나 리졸버가 없으면(시험 주입 경로)
@@ -120,26 +164,38 @@ fn resolve_call_key(
         return Ok(None);
     };
     match resolver(candidate.def.id) {
-        Ok(Some(key)) if !key.trim().is_empty() => Ok(Some(key)),
-        Ok(_) if candidate.def.local => Ok(None),
+        // EW2 결함7: 외부에서 앞뒤 공백이 붙어 저장된 키도 probe
+        // (trim 기준 saved)와 같은 기준으로 호출한다. trim한
+        // 값만 돌려줘 last4 대조·헤더 전송이 어긋나지 않게 한다.
+        Ok(Some(key)) if !key.trim().is_empty() => Ok(Some(key.trim().to_string())),
+        Ok(_) if candidate.def.is_local() => Ok(None),
         Ok(_) => Err((
             match wording {
-                KeyWording::Standard => format!(
-                    "NOT_CONNECTED:{}의 키를 키 저장소에서 찾지 못해 호출하지 않았습니다. 업체 화면에서 키를 다시 등록해 주세요.",
-                    candidate.def.name
+                KeyWording::Standard => err(
+                    "NOT_CONNECTED",
+                    format!(
+                        "{}의 키를 키 저장소에서 찾지 못해 호출하지 않았습니다. 업체 화면에서 키를 다시 등록해 주세요.",
+                        candidate.def.name
+                    ),
                 ),
-                KeyWording::ProviderTest => format!(
-                    "NOT_CONNECTED:{}의 키를 키 저장소에서 찾지 못했습니다. 업체 화면에서 키를 다시 등록해 주세요.",
-                    candidate.def.name
+                KeyWording::ProviderTest => err(
+                    "NOT_CONNECTED",
+                    format!(
+                        "{}의 키를 키 저장소에서 찾지 못했습니다. 업체 화면에서 키를 다시 등록해 주세요.",
+                        candidate.def.name
+                    ),
                 ),
             },
             true,
         )),
         Err(e) => Err(match wording {
             KeyWording::Standard => (
-                format!(
-                    "INTERNAL:{}의 키를 읽지 못해 호출하지 않았습니다. ({e})",
-                    candidate.def.name
+                err(
+                    "INTERNAL",
+                    format!(
+                        "{}의 키를 읽지 못해 호출하지 않았습니다. ({e})",
+                        candidate.def.name
+                    ),
                 ),
                 true,
             ),
@@ -162,6 +218,7 @@ pub(crate) fn prepare_attempt(
     ctx: &RoutingContext,
     specialty: &str,
     estimate_text: &str,
+    message_count: usize,
     mock: bool,
     key_resolver: Option<&KeyResolver<'_>>,
     options: &PrepareOptions<'_>,
@@ -186,7 +243,10 @@ pub(crate) fn prepare_attempt(
                 stage,
             },
             Err(re) => BlockedAttempt {
-                message: format!("INTERNAL:라우팅 기록 저장에 실패해 중단했습니다. ({re})"),
+                message: err(
+                    "INTERNAL",
+                    format!("라우팅 기록 저장에 실패해 중단했습니다. ({re})"),
+                ),
                 terminal: true,
                 record_error: Some(re),
                 stage,
@@ -194,22 +254,92 @@ pub(crate) fn prepare_attempt(
         }
     };
     // 1) 호출 직전 비용가드 재검사(C1): 저장 이후 주소·모델이 바뀌어도 막는다.
-    let guard_result = match options.guard {
-        GuardCheck::Model => {
-            guard::check_model(candidate.def, &candidate.base_url, &candidate.model)
-        }
-        GuardCheck::Call { confirm } => guard::check_call(
-            candidate.def,
-            &candidate.base_url,
-            &candidate.model,
-            confirm,
-        ),
-    };
+    let guard_result = guard::check_call(
+        candidate.def,
+        &candidate.base_url,
+        &candidate.model,
+        options.guard_confirm,
+    );
     if let Err(e) = guard_result {
         on_blocked_attempt(&e);
         return Err(record_blocked(BlockedStage::Guard, e));
     }
-    // 2) 키 원문은 호출 직전에 이 업체만 읽는다(후보에는 들고 다니지 않음).
+    // 입력 총량 합산 상한 백스톱(질문+첨부+세션 전체 전송분).
+    // service가 먼저 검사하지만, 직접 실행 경로도 같은 상한으로 막는다.
+    let total_input_chars = estimate_text.chars().count();
+    if total_input_chars > MAX_TOTAL_INPUT_CHARS {
+        let e = err(
+            "INVALID_INPUT",
+            format!(
+                "입력 총량(질문+첨부+이전 대화)이 상한 {MAX_TOTAL_INPUT_CHARS}자를 넘어 호출하지 않았습니다. (지금 {total_input_chars}자) 첨부를 줄이거나 새 대화를 시작해 주세요."
+            ),
+        );
+        on_blocked_attempt(&e);
+        return Err(record_blocked(BlockedStage::Guard, e));
+    }
+    // 1-2) 건강 상태 재조회(T2): 후보 생성 뒤 다른 시도가 비활성·
+    //    쿨다운으로 만들었으면 키를 읽지도, 예약하지도 않고 막는다.
+    //    키 해결 뒤 예약 직전에 한 번 더 조회해 경합 창을 좁히고,
+    //    그 값을 성공 시 조건부 해제(CAS) 기준으로 삼는다.
+    let check_health =
+        |on_blocked_attempt: &mut dyn FnMut(&str)| match health_snapshot(db, candidate) {
+            Ok(snapshot) => match snapshot.blocked_message {
+                Some(message) => {
+                    on_blocked_attempt(&message);
+                    Err(record_blocked(BlockedStage::Health, message))
+                }
+                None => Ok(snapshot),
+            },
+            Err(e) => {
+                let message = err(
+                    "INTERNAL",
+                    format!(
+                        "{} 상태를 확인하지 못해 호출하지 않았습니다. ({e})",
+                        candidate.def.name
+                    ),
+                );
+                let mut blocked = record_blocked(BlockedStage::Health, message);
+                blocked.terminal = true;
+                Err(blocked)
+            }
+        };
+    check_health(on_blocked_attempt)?;
+    // 2) 후보 스냅샷 재대조(실제 키 경로만): 후보 생성 뒤 키·주소·
+    //    모델이 바뀌었으면 새 키를 옛 주소로 보낼 수 있어 호출하지
+    //    않는다. 모의·시험 주입(리졸버 없음)은 키를 읽지 않아 제외한다.
+    let snapshot_verified = !mock && key_resolver.is_some();
+    if snapshot_verified {
+        match candidate_snapshot_matches(db, candidate) {
+            Ok(true) => {}
+            Ok(false) => {
+                let message = err(
+                    "NOT_CONNECTED",
+                    format!(
+                        "{} 설정(키·주소·모델)이 전송 준비 중에 바뀌어 호출하지 않았습니다. 다시 보내 주세요.",
+                        candidate.def.name
+                    ),
+                );
+                let blocked = record_blocked(BlockedStage::Key, message);
+                if blocked.record_error.is_none() {
+                    on_blocked_attempt(&blocked.message);
+                }
+                return Err(blocked);
+            }
+            Err(e) => {
+                let message = err(
+                    "INTERNAL",
+                    format!(
+                        "{} 설정을 확인하지 못해 호출하지 않았습니다. ({e})",
+                        candidate.def.name
+                    ),
+                );
+                let mut blocked = record_blocked(BlockedStage::Key, message);
+                blocked.terminal = true;
+                return Err(blocked);
+            }
+        }
+    }
+    // 3) 키 원문은 호출 직전에 이 업체만 읽는다(후보에는 들고 다니지 않음).
     //    없으면 한도 예약 전에 막아 한도·기록을 쓰지 않는다.
     let api_key = match resolve_call_key(candidate, mock, key_resolver, options.key_wording) {
         Ok(key) => key,
@@ -229,15 +359,52 @@ pub(crate) fn prepare_attempt(
             return Err(blocked);
         }
     };
-    // 3) 사전검사+예약(pending) 원자화: 차단이면 호출 없이 다음 후보,
+    // 4) 키를 읽는 동안 설정이 바뀌었는지 다시 대조한다. 읽은 키의
+    //    last4가 후보 스냅샷과 다르면 새 키이므로 옛 주소로 보내지
+    //    않는다(로컬 키 없음 경로는 last4 없음끼리 일치해야 한다).
+    if snapshot_verified {
+        let key_matches = match &api_key {
+            Some(key) => crate::keys::last4(key.trim()) == candidate.last4,
+            None => candidate.last4.is_none(),
+        };
+        let still_current =
+            key_matches && matches!(candidate_snapshot_matches(db, candidate), Ok(true));
+        if !still_current {
+            let message = err(
+                "NOT_CONNECTED",
+                format!(
+                    "{} 설정(키·주소·모델)이 전송 준비 중에 바뀌어 호출하지 않았습니다. 다시 보내 주세요.",
+                    candidate.def.name
+                ),
+            );
+            let blocked = record_blocked(BlockedStage::Key, message);
+            if blocked.record_error.is_none() {
+                on_blocked_attempt(&blocked.message);
+            }
+            return Err(blocked);
+        }
+    }
+    // 4-2) 예약 직전 건강 상태 최종 재조회(T2).
+    let health_before = check_health(on_blocked_attempt)?;
+    // 5) 사전검사+예약(pending) 원자화: 차단이면 호출 없이 다음 후보,
     //    기록 실패면 fail-closed 중단. 예약 토큰은 finish에서 조정한다.
-    let input_tokens = quota::estimate_tokens(estimate_text) as i64;
-    match reserve_usage(db, candidate, estimate_text, options.purpose, mock) {
+    let input_tokens = quota::estimate_input_tokens(estimate_text, message_count) as i64;
+    match reserve_usage(
+        db,
+        candidate,
+        estimate_text,
+        message_count,
+        options.purpose,
+        mock,
+    ) {
         Ok((usage_id, warn80)) => Ok(PreparedAttempt {
             api_key,
             usage_id,
             warn80,
             input_tokens,
+            snapshot_verified,
+            disabled_before: health_before.disabled_reason,
+            cooldown_before: health_before.cooldown_until,
         }),
         Err(ReserveFail::Blocked(message)) => {
             on_blocked_attempt(&message);
@@ -292,6 +459,23 @@ fn run_one(
     } else {
         params.messages
     };
+    // 취소 토큰(T2): 비교·일반 전송도 시작 전 취소됐으면 호출하지
+    // 않는다. 이미 보낸 호출은 중단할 수 없지만, 반환 뒤 재확인해
+    // 성공으로 기록하지 않고 cancelled로 마감한다(DF2).
+    if params
+        .cancel_token
+        .map(|t| t.is_cancelled())
+        .unwrap_or(false)
+    {
+        return blocked_outcome(
+            candidate,
+            err(
+                "CANCELLED",
+                "전송을 취소했습니다. 이 업체는 호출하지 않았습니다.",
+            ),
+            true,
+        );
+    }
     // 토큰 추정·한도 사전검사는 맥락 포함 전체 전송분 기준이다.
     let estimate_text = messages_text(messages);
     let prepared = match prepare_attempt(
@@ -300,11 +484,19 @@ fn run_one(
         ctx,
         specialty,
         &estimate_text,
+        messages.len(),
         mock,
         params.key_resolver,
         &PrepareOptions {
             purpose: "chat",
-            guard: GuardCheck::Model,
+            // 후보별 check_call(DG2 결함1): 조건부 업체는 비교에서
+            // 확인 목록에 고지된 경우에만 confirm을 인정한다. auto는
+            // 조건부 제외가 원칙이라 confirm을 인정하지 않는다.
+            guard_confirm: params.mode == "compare"
+                && params.confirm
+                && params
+                    .confirmed_providers
+                    .is_some_and(|ids| ids.iter().any(|id| id == candidate.def.id)),
             key_wording: KeyWording::Standard,
             strict_terminal_record: true,
         },
@@ -313,13 +505,236 @@ fn run_one(
         Ok(prepared) => prepared,
         Err(blocked) => return blocked_outcome(candidate, blocked.message, blocked.terminal),
     };
+    // 준비 도중 취소됐으면 예약만 조정하고 호출하지 않는다(T2).
+    if params
+        .cancel_token
+        .map(|t| t.is_cancelled())
+        .unwrap_or(false)
+    {
+        let preview = format!("{label} · {} · {}", candidate.def.name, candidate.model);
+        let errors = record_outcome(
+            db,
+            candidate,
+            &RecordParams {
+                ctx,
+                usage_id: prepared.usage_id,
+                usage_status: if mock { "mock" } else { "cancelled" },
+                http_status: None,
+                latency_ms: 0,
+                tokens_est: Some(prepared.input_tokens),
+                kind: "cancelled",
+                mock,
+                health: HealthAction::None,
+                transition: None,
+                snapshot_verified: prepared.snapshot_verified,
+                specialty,
+                cancel_token: params.cancel_token,
+                history: Some(HistoryRecord {
+                    // 취소는 실패와 구분해 기록한다(BS2+CA2). 본문은
+                    // 성공 행에만 저장되는 불변식이라 남지 않는다.
+                    status: "cancelled",
+                    preview: &preview,
+                    body: save_body.then_some(params.history_prompt),
+                }),
+            },
+        );
+        let message = if errors.is_empty() {
+            err(
+                "CANCELLED",
+                "전송을 취소했습니다. 이 업체는 호출하지 않았습니다.",
+            )
+        } else {
+            err(
+                "INTERNAL",
+                format!(
+                    "취소 기록에 {}했습니다. 이 업체는 호출하지 않았습니다.",
+                    errors.join(", ")
+                ),
+            )
+        };
+        return AttemptOutcome {
+            attempt: attempt_with_code(
+                candidate,
+                "blocked",
+                message,
+                Some(if errors.is_empty() {
+                    "CANCELLED"
+                } else {
+                    "INTERNAL"
+                }),
+                0,
+            ),
+            answer: None,
+            terminal: true,
+            ambiguous: false,
+        };
+    }
     let started = Instant::now();
     let result = caller(candidate, messages, prepared.api_key.as_deref());
+    // 호출 도중 취소(DF2): 이미 보낸 HTTP 호출 자체는 중단할 수 없어
+    // 최대 타임아웃까지 진행될 수 있지만, 돌아온 성공·실패를 그대로
+    // 기록하지 않는다. 답변을 버리고 cancelled로 마감하며 다음
+    // 후보로 전환하지 않는다(중복 한도 방지). 토큰은 전송된 호출
+    // 기준 예약 유지(cancel_tokens)로 확정한다.
+    if params
+        .cancel_token
+        .map(|t| t.is_cancelled())
+        .unwrap_or(false)
+    {
+        let latency_ms = started.elapsed().as_millis() as i64;
+        let preview = format!("{label} · {} · {}", candidate.def.name, candidate.model);
+        let (http_status, received_est, sent, usage) = match &result {
+            Ok(outcome) => (
+                Some(200),
+                quota::estimate_tokens(&outcome.text),
+                true,
+                outcome.usage,
+            ),
+            Err(error) => (
+                error.http_status.map(|status| status as i64),
+                0,
+                error.sent,
+                error.usage,
+            ),
+        };
+        let errors = record_outcome(
+            db,
+            candidate,
+            &RecordParams {
+                ctx,
+                usage_id: prepared.usage_id,
+                usage_status: if mock { "mock" } else { "cancelled" },
+                http_status,
+                latency_ms,
+                tokens_est: Some(cancel_tokens(
+                    prepared.input_tokens,
+                    received_est,
+                    mock,
+                    sent,
+                    usage,
+                )),
+                kind: "cancelled",
+                mock,
+                health: HealthAction::None,
+                transition: None,
+                snapshot_verified: prepared.snapshot_verified,
+                specialty,
+                cancel_token: params.cancel_token,
+                history: Some(HistoryRecord {
+                    status: "cancelled",
+                    preview: &preview,
+                    body: save_body.then_some(params.history_prompt),
+                }),
+            },
+        );
+        let message = if errors.is_empty() {
+            err(
+                "CANCELLED",
+                "전송을 취소했습니다. 이미 보낸 요청은 업체에서 처리됐을 수 있어 한도가 쓰였을 수 있습니다.",
+            )
+        } else {
+            err(
+                "INTERNAL",
+                format!(
+                    "취소 기록에 {}했습니다. 전송은 취소됐습니다.",
+                    errors.join(", ")
+                ),
+            )
+        };
+        return AttemptOutcome {
+            attempt: attempt_with_code(
+                candidate,
+                "cancelled", // ER2 결함7: 이미 전송된 취소는 차단이 아니라 취소로 표시해 중복전송 고지 원장에 남긴다.
+                message,
+                Some(if errors.is_empty() {
+                    "CANCELLED"
+                } else {
+                    "INTERNAL"
+                }),
+                latency_ms,
+            ),
+            answer: None,
+            terminal: true,
+            ambiguous: false,
+        };
+    }
+    // 답변 상한 강제(DA2 결함3): 거대 답변은 성공으로 기록하지 않고
+    // terminal 실패로 끝내되, 상한까지의 구제분은 부분 답변으로
+    // 표시·복사·저장만 허용한다(스트리밍·모의와 같은 규칙).
     let latency_ms = started.elapsed().as_millis() as i64;
     let preview = format!("{label} · {} · {}", candidate.def.name, candidate.model);
     match result {
-        Ok(text) => {
-            let body = save_body.then(|| format!("{}\n---\n{text}", params.history_prompt));
+        // 상한 초과 구제(DA2 결함3): 실패로 기록하고 전환하지 않으며,
+        // 상한까지의 부분 답변만 answers에 실어 표시·복사·저장하게
+        // 한다. 기록 본문에는 남지 않는다(실패 행 본문 폐기 불변식).
+        Ok(outcome) if outcome.over_limit || answer_over_limit(&outcome.text) => {
+            let text = truncate_answer_chars(&outcome.text);
+            let error = CallError::answer_too_large(candidate.def.name, Some(200))
+                .with_usage(outcome.usage);
+            let body = save_body.then(|| params.history_prompt.to_string());
+            let errors = record_outcome(
+                db,
+                candidate,
+                &RecordParams {
+                    ctx,
+                    usage_id: prepared.usage_id,
+                    usage_status: if mock { "mock" } else { "failed" },
+                    http_status: Some(200),
+                    latency_ms,
+                    tokens_est: Some(failure_tokens(
+                        prepared.input_tokens,
+                        quota::estimate_tokens(&text),
+                        mock,
+                        &error,
+                    )),
+                    kind: "failed",
+                    mock,
+                    health: HealthAction::None,
+                    transition: if mock { None } else { Some(&error) },
+                    snapshot_verified: prepared.snapshot_verified,
+                    specialty,
+                    cancel_token: params.cancel_token,
+                    history: Some(HistoryRecord {
+                        status: "failed",
+                        preview: &preview,
+                        body: body.as_deref(),
+                    }),
+                },
+            );
+            let mut message = format!(
+                "{} 상한까지의 부분 답변만 표시하며 기록 본문에는 남지 않으니 필요하면 복사·파일 저장을 해 주세요.",
+                error.message
+            );
+            if !errors.is_empty() {
+                message = format!("{message} (기록 실패: {})", errors.join(", "));
+            }
+            // 원래 사유가 부분 답변 계열이면 그 표식을 유지하고,
+            // 아니면 우리 상한 표식을 단다(배지·복사·저장 공통).
+            let finish_reason = Some(over_limit_finish_reason(outcome.finish_reason.as_deref()));
+            AttemptOutcome {
+                attempt: attempt_with_code(
+                    candidate,
+                    "failed",
+                    message,
+                    Some("ANSWER_TOO_LARGE"),
+                    latency_ms,
+                ),
+                answer: Some(answer(candidate, text, latency_ms, finish_reason)),
+                terminal: true,
+                ambiguous: false,
+            }
+        }
+        Ok(outcome) => {
+            let text = outcome.text;
+            let finish_reason = outcome.finish_reason.clone();
+            // 절단 답변은 기록 본문에도 부분 표식을 남겨 완성 답변으로
+            // 오인하지 않게 한다(본문 저장이 켜진 경우).
+            let body = save_body.then(|| match partial_answer_marker(finish_reason.as_deref()) {
+                Some(marker) => {
+                    format!("{}\n---\n{marker}\n{text}", params.history_prompt)
+                }
+                None => format!("{}\n---\n{text}", params.history_prompt),
+            });
             let errors = record_outcome(
                 db,
                 candidate,
@@ -329,16 +744,25 @@ fn run_one(
                     usage_status: if mock { "mock" } else { "succeeded" },
                     http_status: Some(200),
                     latency_ms,
-                    tokens_est: Some(prepared.input_tokens + quota::estimate_tokens(&text) as i64),
+                    tokens_est: Some(success_tokens(
+                        prepared.input_tokens,
+                        quota::estimate_tokens(&text),
+                        mock,
+                        outcome.usage,
+                    )),
                     kind: "success",
                     mock,
                     health: if mock {
                         HealthAction::None
                     } else {
-                        HealthAction::ClearCooldown
+                        HealthAction::ClearCooldown {
+                            expected_cooldown: prepared.cooldown_before.clone(),
+                        }
                     },
                     transition: None,
+                    snapshot_verified: prepared.snapshot_verified,
                     specialty,
+                    cancel_token: params.cancel_token,
                     history: Some(HistoryRecord {
                         status: "success",
                         preview: &preview,
@@ -350,17 +774,46 @@ fn run_one(
                 // 답변은 받았지만 기록에 실패했다. 성공으로 위장하지 않고,
                 // 이미 한도를 썼으므로 다음 후보로 전환하지도 않는다.
                 return AttemptOutcome {
-                    attempt: attempt(
+                    attempt: attempt_with_code(
                         candidate,
                         "failed",
-                        format!(
-                            "INTERNAL:답변을 받았으나 {}해 성공으로 처리하지 않았습니다. 중복 한도를 막기 위해 다른 AI로 전환하지 않습니다.",
-                            errors.join(", ")
+                        err(
+                            "INTERNAL",
+                            format!(
+                                "답변을 받았으나 {}해 성공으로 처리하지 않았습니다. 중복 한도를 막기 위해 다른 AI로 전환하지 않습니다.",
+                                errors.join(", ")
+                            ),
                         ),
+                        Some("INTERNAL"),
                         latency_ms,
                     ),
                     answer: None,
                     terminal: true,
+            ambiguous: false,
+                };
+            }
+            // 기록 진행 중 도착한 취소 재확인(EH2): 기록은 이미
+            // 성공으로 마감됐을 수 있으나(호출 자체는 완료), 취소한
+            // 사용자에게 답변을 성공으로 돌려주지 않고 버린다.
+            if params
+                .cancel_token
+                .map(|t| t.is_cancelled())
+                .unwrap_or(false)
+            {
+                return AttemptOutcome {
+                    attempt: attempt_with_code(
+                        candidate,
+                        "cancelled", // ER2 결함7: 이미 전송된 취소
+                        err(
+                            "CANCELLED",
+                            "전송을 취소했습니다. 이미 보낸 요청은 업체에서 처리됐을 수 있어 한도가 쓰였을 수 있습니다.",
+                        ),
+                        Some("CANCELLED"),
+                        latency_ms,
+                    ),
+                    answer: None,
+                    terminal: true,
+                    ambiguous: false,
                 };
             }
             AttemptOutcome {
@@ -374,8 +827,9 @@ fn run_one(
                     },
                     latency_ms,
                 ),
-                answer: Some(answer(candidate, text, latency_ms)),
+                answer: Some(answer(candidate, text, latency_ms, finish_reason)),
                 terminal: false,
+                ambiguous: false,
             }
         }
         Err(error) => {
@@ -389,13 +843,16 @@ fn run_one(
                     usage_status: if mock { "mock" } else { "failed" },
                     http_status: error.http_status.map(|s| s as i64),
                     latency_ms,
-                    // 예약(입력+4096)을 실제 소모 추정(입력만)으로 조정한다.
-                    tokens_est: Some(prepared.input_tokens),
+                    // 전송 후 실패는 예약 유지, 전송 전 확정 실패만
+                    // 입력 추정으로 조정한다(failure_tokens).
+                    tokens_est: Some(failure_tokens(prepared.input_tokens, 0, mock, &error)),
                     kind: "failed",
                     mock,
                     health: HealthAction::None,
                     transition: if mock { None } else { Some(&error) },
+                    snapshot_verified: prepared.snapshot_verified,
                     specialty,
+                    cancel_token: params.cancel_token,
                     history: Some(HistoryRecord {
                         status: "failed",
                         preview: &preview,
@@ -403,22 +860,28 @@ fn run_one(
                     }),
                 },
             );
-            let (message, terminal) = if errors.is_empty() {
-                (error.message.clone(), error.terminal)
+            let ambiguous = errors.is_empty() && !mock && error.is_ambiguous();
+            let (message, terminal, code) = if errors.is_empty() {
+                (error.message.clone(), error.terminal, error.code)
             } else {
                 (
-                    format!(
-                        "{} (INTERNAL:{}해 후속 호출을 중단했습니다)",
-                        error.message,
-                        errors.join(", ")
+                    err(
+                        "INTERNAL",
+                        format!(
+                            "{}해 후속 호출을 중단했습니다. (원래 오류: {})",
+                            errors.join(", "),
+                            error.message
+                        ),
                     ),
                     true,
+                    "INTERNAL",
                 )
             };
             AttemptOutcome {
-                attempt: attempt(candidate, "failed", message, latency_ms),
+                attempt: attempt_with_code(candidate, "failed", message, Some(code), latency_ms),
                 answer: None,
                 terminal,
+                ambiguous,
             }
         }
     }
@@ -446,6 +909,15 @@ pub struct ExecuteParams<'a> {
     pub confirm: bool,
     pub mock: bool,
     pub save_body: bool,
+    /// 비교 확인 창에서 고지한 업체 id 목록(CR2 결함6, DG2 결함1).
+    /// Some이면 목록 밖 후보는 확인 뒤 대상이 늘어도 호출하지 않고
+    /// 차단으로 표시한다. None(목록 미제출)이면 고지 근거가 없으므로
+    /// 조건부(NeedsConfirm) 후보는 전부 차단하고 비조건부만 호출한다.
+    pub confirmed_providers: Option<&'a [String]>,
+    /// 취소 토큰(T2). 비교·일반 전송의 아직 시작하지 않은 후보를
+    /// 막고, 호출 도중 취소는 반환 뒤 cancelled 기록으로 반영한다.
+    /// None이면 취소 불가 경로(시험 주입 등)다.
+    pub cancel_token: Option<&'a CancelToken>,
 }
 
 /// auto 모드 후보 선택(일반 전송·스트리밍 공용).
@@ -470,7 +942,7 @@ pub fn eligible_auto(ranked: &[Candidate], _confirm: bool) -> ApiResult<Vec<&Can
         if manifest_fallback_only && !conditional_only {
             return Err(err(
                 "MANIFEST_FALLBACK",
-                "업체 정보(매니페스트) 검증 실패로 안전 폴백 중이라 조건부 업체를 차단했습니다. 앱을 다시 시작해 주세요.",
+                "업체 정보(매니페스트) 검증 실패로 안전 폴백 격리 중인 업체를 차단했습니다. 다른 업체는 정상 사용할 수 있습니다. 앱을 최신 버전으로 업데이트하거나 다시 설치해 주세요.",
             ));
         }
         if conditional_only {
@@ -481,7 +953,7 @@ pub fn eligible_auto(ranked: &[Candidate], _confirm: bool) -> ApiResult<Vec<&Can
         }
         return Err(err(
             "NOT_CONNECTED",
-            "지금 쓸 수 있는 연결된 AI가 없습니다. 키 등록·한도·쿨다운 상태를 확인해 주세요.",
+            "지금 쓸 수 있는 연결된 AI가 없습니다. 연결 여부뿐 아니라 꺼짐·쿨다운·한도·조건부 제외·키 저장소 상태를 AI 연결·한도 화면에서 확인해 주세요.",
         ));
     }
     Ok(eligible)
@@ -538,6 +1010,45 @@ pub fn execute(
         }
         let mut callable: Vec<&Candidate> = Vec::new();
         for c in targets {
+            // 확인 창 이후 늘어난 대상은 무확인 호출 금지(CR2 결함6):
+            // 확인 목록 밖이면 호출하지 않고 차단 사유를 표시한다.
+            // 목록 미제출(None)이면 고지 목록 자체가 없어 조건부뿐
+            // 아니라 비조건부도 confirm=true만으로 통과시키지 않는다
+            // (DG2 결함1 확장, EJ2 결함4: 비조건부 무고지 호출 차단).
+            let undisclosed = match params.confirmed_providers {
+                Some(confirmed) => !confirmed.iter().any(|id| id == c.def.id),
+                None => true,
+            };
+            if undisclosed {
+                {
+                    if let Err(re) = record_routing_attempt(
+                        db,
+                        &ctx,
+                        Some(c),
+                        params.specialty,
+                        "blocked",
+                        0,
+                        params.mock,
+                        None,
+                    ) {
+                        return Err(crate::error::internal(format!(
+                            "라우팅 기록 저장에 실패해 중단했습니다. ({re})"
+                        )));
+                    }
+                    attempts.push(attempt(
+                        c,
+                        "blocked",
+                        if params.confirmed_providers.is_some() {
+                            "확인 창에서 고지한 대상이 아니라 호출하지 않았습니다. 다시 보내면 확인 창에서 최신 대상을 다시 확인합니다."
+                        } else {
+                            "확인 창에서 고지한 대상 목록이 있어야 호출할 수 있어 호출하지 않았습니다. 다시 보내면 확인 창에서 대상을 확인합니다."
+                        }
+                        .to_string(),
+                        0,
+                    ));
+                    continue;
+                }
+            }
             match &c.excluded {
                 None => callable.push(c),
                 // 수동 선택(동시 비교)에서는 confirm 확인 뒤 조건부도 포함한다.
@@ -558,7 +1069,13 @@ pub fn execute(
                             "라우팅 기록 저장에 실패해 중단했습니다. ({re})"
                         )));
                     }
-                    attempts.push(attempt(c, "blocked", excluded.message(c.def.name), 0));
+                    attempts.push(attempt_with_code(
+                        c,
+                        "blocked",
+                        excluded.message(c.def.name),
+                        excluded.error_code(),
+                        0,
+                    ));
                 }
             }
         }
@@ -600,18 +1117,19 @@ pub fn execute(
                     Ok(outcome) => outcome,
                     // 패닉을 조용히 버리지 않고 실패로 보고한다(fail-closed).
                     Err(_) => AttemptOutcome {
-                        attempt: Attempt {
-                            provider: c.def.id.to_string(),
-                            name: c.def.name.to_string(),
-                            model: c.model.clone(),
-                            status: "failed".to_string(),
-                            message:
-                                "INTERNAL:호출 작업이 중단됐습니다. 한도가 쓰였을 수 있어 자동 재시도하지 않습니다."
-                                    .to_string(),
-                            latency_ms: 0,
-                        },
+                        attempt: attempt_with_code(
+                            c,
+                            "failed",
+                            err(
+                                "INTERNAL",
+                                "호출 작업이 중단됐습니다. 한도가 쓰였을 수 있어 자동 재시도하지 않습니다.",
+                            ),
+                            Some("INTERNAL"),
+                            0,
+                        ),
                         answer: None,
                         terminal: true,
+            ambiguous: false,
                     },
                 })
                 .collect()
@@ -635,10 +1153,18 @@ pub fn execute(
                 return Err(e);
             }
         };
-        for candidate in eligible.into_iter().take(MAX_AUTO_CANDIDATES) {
-            let outcome = run_one(db, candidate, params, &ctx, caller);
+        let eligible: Vec<&Candidate> = eligible.into_iter().take(MAX_AUTO_CANDIDATES).collect();
+        let total = eligible.len();
+        for (index, candidate) in eligible.into_iter().enumerate() {
+            let mut outcome = run_one(db, candidate, params, &ctx, caller);
             let succeeded = outcome.answer.is_some();
             let terminal = outcome.terminal;
+            // 모호 실패 뒤 실제로 다음 후보로 전환할 때만 중복 소모를
+            // 고지한다(BD2). 마지막 후보에서는 전환이 없어 붙이지 않는다.
+            if outcome.ambiguous && !succeeded && !terminal && index + 1 < total {
+                outcome.attempt.message =
+                    format!("{} {}", outcome.attempt.message, AMBIGUOUS_FAILOVER_NOTICE);
+            }
             attempts.push(outcome.attempt);
             if let Some(answer) = outcome.answer {
                 answers.push(answer);

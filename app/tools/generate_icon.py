@@ -8,7 +8,9 @@
 
 사용법:
     python3 app/tools/generate_icon.py [--out DIR]
-기본 출력: app/src-tauri/icons/ (Tauri 번들·iOS·Android 전 크기)
+기본 출력: app/src-tauri/icons/ (50개 생성: 루트 17개·iOS 18개·
+Android PNG 15개. Android XML 2개(ic_launcher.xml·
+ic_launcher_background.xml)는 생성하지 않으며 저장소에 이미 있다)
 의존성: Pillow
 """
 import argparse
