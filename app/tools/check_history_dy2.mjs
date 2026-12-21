@@ -67,8 +67,8 @@ ok(hist.includes("if (!clearBtn?.isConnected && !exportBtn?.isConnected")
   && hist.includes("setDisabled(clearBtn, historyDeleting || !total)")
   && hist.includes("setDisabled(exportBtn, historyDeleting || !visibleRows.length)"),
   "잠금 적용이 현재 DOM·전역 상태·총건수·표시 범위 기준");
-ok(count(hist, "setDeleting(false);") === 5,
-  "단건 완료·단건 실패·전부 취소·전부 완료·전부 실패 5경로 모두 잠금 해제");
+ok(count(hist, "setDeleting(false);") === 8,
+  "단건·전부 삭제 전 경로 잠금 해제(재렌더 finally 포함 8지점, SB TO6)");
 ok(!hist.includes("historyDeleting = false;"),
   "동기화 없는 전역 플래그 직접 해제 0건(잔존 원인 제거)");
 ok(hist.includes("if (historyDeleting) setDeleting(true);"),
@@ -124,9 +124,10 @@ ok(hist.includes('invoke<{ deleted: number }>("history_delete_one", { id, confir
   && hist.includes('invoke<{ deleted: number }>("history_clear", {')
   && hist.includes("confirm: true, expected_total: fresh.total,"),
   "단건/전부 삭제 분리 유지(전부삭제는 확인 건수 결합)");
-ok(hist.includes('invoke<HistorySnapshot>("history_snapshot")')
+ok(hist.includes("await fetchHistorySnapshot()")
+  && main.includes("function validateHistorySnapshot")
   && hist.includes("const truncated = total > items.length;"),
-  "history_snapshot 목록+total 단일 조회 유지");
+  "history_snapshot 목록+total 단일 조회+형태 검증 유지(SB UE6)");
 ok(hist.includes('v.normalize("NFC")')
   && hist.includes("tokens.every((t) => fields.some((f) => f.includes(t)))"),
   "토큰 AND+NFC 검색 유지");

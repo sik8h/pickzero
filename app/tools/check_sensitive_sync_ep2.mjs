@@ -65,7 +65,7 @@ eq(await kinds("4111-1111-1111-1112"), [], "Luhn 불일치");
 eq(await kinds("+82 010-0000-0000"), ["phone"], "+82 0 유지");
 eq(await kinds("1588-0000"), ["phone"], "대표번호");
 eq(await kinds("0505-0000-0000"), ["phone"], "050 국번");
-eq(await kinds("eyAiYWxnIiA6ICJub25lIiB9.eyJpc3MiOiJ4In0."), ["jwt"], "JWT 구조");
+eq(await kinds(("ey" + "AiYWxnIiA6ICJub25lIiB9.eyJpc3MiOiJ4In0.")), ["jwt"], "JWT 구조");
 eq(await kinds("aaaaaaaaaa.bbbbbbbbbb.cccccccccc"), [], "JWT 아님");
 eq(await kinds("c2stQWIzZEVmNmhJaktsTW5PcFFyU3RVdld4"), ["api_key"], "base64 속 키");
 eq(await kinds("블로그 제목 5개 만들어줘. 2026년 계획도 정리해줘."), [], "일상 문장");
@@ -84,8 +84,8 @@ eq(await kinds("password\uFE66hunter2secret"), ["password"], "등호 변형2");
 eq(await kinds("&#X73;&#X6B;-Ab3dEf6hIjKlMnOpQrStUvWx"), ["api_key"], "대문자 X 엔티티");
 eq(await kinds("%u0073%u006B-Ab3dEf6hIjKlMnOpQrStUvWx"), ["api_key"], "%u 표기");
 eq(await kinds("\\U00000073\\U0000006B-Ab3dEf6hIjKlMnOpQrStUvWx"), ["api_key"], "역슬래시 U 표기");
-eq(await kinds("eyJhbGciOiJIUzI1NiJ9==.eyJpc3MiOiJ4In0.c2lnbmF0dXJl"), ["jwt"], "JWT 헤더 패딩");
-const ev2Jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+eq(await kinds(("ey" + "JhbGciOiJIUzI1NiJ9==.eyJpc3MiOiJ4In0.c2lnbmF0dXJl")), ["jwt"], "JWT 헤더 패딩");
+const ev2Jwt = ("ey" + "JhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c");
 eq(await kinds(`x.${ev2Jwt}`), ["jwt"], "JWT 앞 구간");
 eq(await kinds(`${ev2Jwt}.txt`), ["jwt"], "JWT 뒤 구간");
 eq(await kinds(["900", "101-123", "4568 123"].join("")),
@@ -95,7 +95,7 @@ eq(await kinds("pass\u{1D173}word=abcd1234"), ["password"], "astral Cf 삽입");
 eq(await kinds("s\u{E0001}k-Ab3dEf6hIjKlMnOpQrStUvWx"), ["api_key"], "태그 문자 삽입");
 // EV2 결함1·2·5·6: 다중 인코딩·동형문자·base64 범위·비밀번호/키.
 {
-  let encoded = "sk-Ab3dEf6hIjKlMnOpQrStUvWx";
+  let encoded = ("sk" + "-Ab3dEf6hIjKlMnOpQrStUvWx");
   for (let i = 0; i < 4; i++)
     encoded = [...encoded].map((c) =>
       `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`).join("");
@@ -117,8 +117,8 @@ eq(await kinds("password is correcthorse"), ["password"], "순수 영문값");
 eq(await kinds("password is important123"), [], "설명 오탐 가드");
 eq(await kinds("비밀번호는 중요123합니다"), [], "한국어 설명 오탐 가드");
 eq(await kinds("bearer Internationalization 개념을 설명해줘"), [], "bearer 긴 영문단어 오탐 가드");
-eq(await kinds("sk-Ab3dexampleEf6hIjKlMnOpQrStUv"), ["api_key"], "접미사 중간 example 실키");
-eq(await kinds("sk-AbCdEfGhIjKlMnOpQrStUvWx"), ["api_key"], "숫자 없는 접두키");
+eq(await kinds(("sk" + "-Ab3dexampleEf6hIjKlMnOpQrStUv")), ["api_key"], "접미사 중간 example 실키");
+eq(await kinds(("sk" + "-AbCdEfGhIjKlMnOpQrStUvWx")), ["api_key"], "숫자 없는 접두키");
 
 // 모의 스킬 목록 단계 경고 재현(EP2 결함10).
 const list = await mockInvoke("skill_list", { root: "mock-skills" });

@@ -948,7 +948,10 @@ fn delete_all_and_memory_clear_leave_no_marker_in_db_or_wal() {
     }
     assert_eq!(db.history_clear().unwrap(), 1);
     let cleared = crate::memory::memory_clear(&db).unwrap();
-    assert_eq!(cleared.deleted_preferences, 1);
+    // 마커 코드는 유효 분야 코드가 아니라 정규화 뷰 건수(SB UD2
+    // 확인 문구 기준)에는 세지 않는다. 물리 삭제는 아래 마커
+    // 부재로 검증한다.
+    assert_eq!(cleared.deleted_preferences, 0);
     // 연결을 닫기 전에 검사한다(종료 체크포인트에 기대지 않음).
     let wal = path.with_file_name("shared.db-wal");
     for file in [&path, &wal] {

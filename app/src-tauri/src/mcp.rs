@@ -1032,10 +1032,10 @@ fn acquire_state_file_lock_with(path: &Path, options: LockOptions) -> ApiResult<
                             // RestorePending·Busy는 lock_path 부재 창에서
                             // 새 잠금을 만들지 않고 아래 대기로 간다(EH2,
                             // 이중 소유 차단).
-                            ClaimOutcome::Removed | ClaimOutcome::Gone => {
-                                if std::time::Instant::now() < deadline {
-                                    continue;
-                                }
+                            ClaimOutcome::Removed | ClaimOutcome::Gone
+                                if std::time::Instant::now() < deadline =>
+                            {
+                                continue;
                             }
                             _ => {}
                         }

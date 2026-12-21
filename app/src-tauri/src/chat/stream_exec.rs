@@ -29,7 +29,7 @@ pub struct StreamParams {
     pub key_resolver: Option<Arc<OwnedKeyResolver>>,
     /// 종료 콜백(세션 갱신용). 성공이면 Some((업체 id, 전체 답변)),
     /// 실패·취소면 None으로 정확히 1회 호출된다.
-    pub on_outcome: Option<Arc<dyn Fn(Option<(&str, &str)>) + Send + Sync>>,
+    pub on_outcome: Option<Arc<OutcomeHook>>,
 }
 
 impl StreamParams {
@@ -1077,7 +1077,7 @@ pub(super) fn execute_stream_impl<F: Fn(StreamEventPayload) -> bool>(
                                 error.message
                             ),
                         )),
-                        error.finish_reason.clone(),
+                        error.finish_reason.as_deref().map(str::to_owned),
                     ));
                     return None;
                 }
@@ -1098,7 +1098,7 @@ pub(super) fn execute_stream_impl<F: Fn(StreamEventPayload) -> bool>(
                         Some(&candidate.model),
                         None,
                         Some(format!("{coded}{suffix}")),
-                        error.finish_reason.clone(),
+                        error.finish_reason.as_deref().map(str::to_owned),
                     ));
                     return None;
                 }
@@ -1119,7 +1119,7 @@ pub(super) fn execute_stream_impl<F: Fn(StreamEventPayload) -> bool>(
                     } else {
                         coded.clone()
                     }),
-                    error.finish_reason.clone(),
+                    error.finish_reason.as_deref().map(str::to_owned),
                 ));
                 last_error = Some(coded);
             }

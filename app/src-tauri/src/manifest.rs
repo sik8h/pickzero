@@ -33,10 +33,12 @@
 //!   verifiedAt 규약(EI2 결함5): 확인·작성한 날의 현지 날짜다(한국
 //!   시간 작성 시 KST 날짜). UTC 오늘보다 하루 앞선 날짜는 시간대
 //!   차이(최대 UTC+14)로 생기는 정상 표기라 허용하고, 이틀 이상
-//!   미래만 거부한다. 90일 초과 시 재확인 경고를 낸다
-//!   (verified_at_warnings_on. 진단 로그만이 아니라 manifest_warning
-//!   배너로 화면까지 도달한다, DK2 결함5. 검증 실패 격리와는 별개
-//!   채널이라 업체 차단으로 번지지 않는다).
+//!   미래만 거부한다. 30일 초과(31일째부터) 시 재확인 경고를 낸다
+//!   (verified_at_expired_on이 만료 업체 목록을, verified_at_warnings_on이
+//!   경고 문구를 만든다. 진단 로그만이 아니라 manifest_notice 고지와
+//!   전역 배너로 화면까지 도달한다, DK2 결함5. 검증 실패 격리와는
+//!   별개 채널이라 업체 차단으로 번지지 않는다. 오프라인 목록 산출은
+//!   app/tools/check_manifest_freshness.py, 같은 30일 경계).
 //! - sourceUrls는 선택 필드다. 현행 번들 11곳 모두 근거 URL이 없어
 //!   부재가 정상이며, 공식 URL을 지어내 채우지 않는다. 있을 때만
 //!   형식(https·호스트·중복·빈 배열 금지)을 검사한다.
@@ -807,7 +809,7 @@ fn parse_calendar_date(date: &str) -> Option<(u32, u32, u32)> {
 }
 
 /// 달력 날짜를 기준일로부터의 일수(민간 달력 알고리즘)로 바꾼다.
-/// verifiedAt 미래 거부·90일 경과 경고의 날짜 차이 계산용이다.
+/// verifiedAt 미래 거부·30일 경과 경고의 날짜 차이 계산용이다.
 fn days_from_civil(year: u32, month: u32, day: u32) -> i64 {
     let y = if month <= 2 {
         i64::from(year) - 1
@@ -829,7 +831,7 @@ fn today_utc() -> String {
 }
 
 /// verifiedAt 재확인 경고 기준(일). 이 일수를 초과하면 경고한다.
-pub const VERIFIED_AT_STALE_DAYS: i64 = 90;
+pub const VERIFIED_AT_STALE_DAYS: i64 = 30;
 
 /// https 평문 URL 형식 검사(keyUrl·sourceUrls 공용). 자리표시자·
 /// userinfo·프래그먼트·공백·제어문자·역슬래시를 거부하고 호스트
@@ -1473,16 +1475,16 @@ fn validate_manifest_on(m: &Value, today: &str) -> Vec<String> {
     errors
 }
 
-/// verifiedAt이 기준일보다 VERIFIED_AT_STALE_DAYS(90일) 초과 지난
-/// 업체의 재확인 경고 목록. 검증 오류가 아니므로 폴백을 일으키지
-/// 않는다. 날짜 형식이 깨진 항목은 검증 오류 쪽에서 잡으므로 여기선
-/// 건너뛴다.
-pub fn verified_at_warnings_on(manifests: &[Value], today: &str) -> Vec<String> {
+/// verifiedAt이 기준일보다 VERIFIED_AT_STALE_DAYS(30일) 초과 지난
+/// 만료 업체 목록 (id, verifiedAt, 경과일). 검증 오류가 아니므로
+/// 폴백을 일으키지 않는다. 날짜 형식이 깨진 항목은 검증 오류 쪽에서
+/// 잡으므로 여기선 건너뛴다.
+pub fn verified_at_expired_on(manifests: &[Value], today: &str) -> Vec<(String, String, i64)> {
     let Some((ty, tm, td)) = parse_calendar_date(today) else {
         return Vec::new();
     };
     let today_days = days_from_civil(ty, tm, td);
-    let mut warnings = Vec::new();
+    let mut expired = Vec::new();
     for m in manifests {
         let id = m.get("id").and_then(Value::as_str).unwrap_or("<id없음>");
         let Some(date) = m.get("verifiedAt").and_then(Value::as_str) else {
@@ -1493,12 +1495,22 @@ pub fn verified_at_warnings_on(manifests: &[Value], today: &str) -> Vec<String> 
         };
         let age = today_days - days_from_civil(y, mo, d);
         if age > VERIFIED_AT_STALE_DAYS {
-            warnings.push(format!(
-                "{id}: verifiedAt {date}가 {age}일 지남({VERIFIED_AT_STALE_DAYS}일 초과, 공식 한도·모델 재확인 필요)"
-            ));
+            expired.push((id.to_string(), date.to_string(), age));
         }
     }
-    warnings
+    expired
+}
+
+/// 만료 업체 목록의 재확인 경고 문구(verified_at_expired_on 기반).
+pub fn verified_at_warnings_on(manifests: &[Value], today: &str) -> Vec<String> {
+    verified_at_expired_on(manifests, today)
+        .into_iter()
+        .map(|(id, date, age)| {
+            format!(
+                "{id}: verifiedAt {date}가 {age}일 지남({VERIFIED_AT_STALE_DAYS}일 초과, 공식 한도·모델 재확인 필요)"
+            )
+        })
+        .collect()
 }
 
 /// 번들 매니페스트의 verifiedAt 재확인 경고(오늘 UTC 기준).

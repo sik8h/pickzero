@@ -3586,8 +3586,7 @@ fn attachment_name_over_cap_rejected_before_sanitize() {
         name: long_name,
         text: "본문".to_string(),
     }])
-    .err()
-    .expect("이름 상한 초과 거부");
+    .expect_err("이름 상한 초과 거부");
     assert!(e.contains("이름이 너무 깁니다"), "{e}");
     let ok_name = format!("{}.txt", "a".repeat(1020));
     assert!(AppState::validate_attachments(&[Attachment {
@@ -3705,21 +3704,21 @@ fn manifest_fallback_preserves_warnings_and_reset_dk2() {
 
 #[test]
 fn load_manifests_connects_fallback_and_stale_banners_dk2() {
-    // DK2 결함4·5: 정상 번들은 격리·경고 없음. 90일 경고는
+    // DK2 결함4·5: 정상 번들은 격리·경고 없음. 30일 경고는
     // manifest_warning 배너 재료로 실린다(차단 아님).
     let load = load_manifests();
     assert_eq!(load.manifests.len(), 11);
     assert!(!load.warning_applies_to_all);
-    // verifiedAt이 아직 90일 이내면 경고가 없고, 넘으면 배너가 있다.
+    // verifiedAt이 아직 30일 이내면 경고가 없고, 넘으면 배너가 있다.
     let stale = manifest::bundled_verified_at_warnings();
     if stale.is_empty() {
         assert!(load.warning.is_none(), "{:?}", load.warning);
         assert!(load.provider_warnings.is_empty());
         assert!(load.provider_notices.is_empty());
     } else {
-        let warning = load.warning.expect("90일 배너가 있어야 함");
-        assert!(warning.contains("90일"), "{warning}");
-        // RQ 결함1: 90일 고지는 격리 경고가 아니라 고지로 분리된다.
+        let warning = load.warning.expect("30일 배너가 있어야 함");
+        assert!(warning.contains("30일"), "{warning}");
+        // RQ 결함1: 30일 고지는 격리 경고가 아니라 고지로 분리된다.
         assert!(load.provider_warnings.is_empty());
         assert!(!load.provider_notices.is_empty());
     }
@@ -3727,13 +3726,13 @@ fn load_manifests_connects_fallback_and_stale_banners_dk2() {
     let mut provider_notices = std::collections::HashMap::new();
     provider_notices.insert(
         "groq".to_string(),
-        "공식 한도·모델 확인일이 90일을 넘었습니다.".to_string(),
+        "공식 한도·모델 확인일이 30일을 넘었습니다.".to_string(),
     );
     let state = AppState::with_manifest_load(
         Db::open_in_memory().unwrap(),
         ManifestLoad {
             manifests: manifest::bundled_manifests().unwrap(),
-            warning: Some("90일 재확인 경고".to_string()),
+            warning: Some("30일 재확인 경고".to_string()),
             provider_warnings: std::collections::HashMap::new(),
             provider_notices,
             warning_applies_to_all: false,
@@ -3743,7 +3742,7 @@ fn load_manifests_connects_fallback_and_stale_banners_dk2() {
     for q in &quota {
         assert!(
             q.manifest_warning.is_none(),
-            "{} 90일 고지가 격리 경고로 실리면 안 됨",
+            "{} 30일 고지가 격리 경고로 실리면 안 됨",
             q.provider
         );
         if q.provider == "groq" {
@@ -3756,13 +3755,13 @@ fn load_manifests_connects_fallback_and_stale_banners_dk2() {
             );
         }
     }
-    // 90일 경고만으로는 조건부 업체가 차단되지 않는다.
+    // 30일 경고만으로는 조건부 업체가 차단되지 않는다.
     let list = state.provider_list().unwrap();
     for provider in &list {
         assert_ne!(
             provider.excluded_kind.as_deref(),
             Some("manifest_fallback"),
-            "{} 90일 경고로 차단되면 안 됨",
+            "{} 30일 경고로 차단되면 안 됨",
             provider.id
         );
     }

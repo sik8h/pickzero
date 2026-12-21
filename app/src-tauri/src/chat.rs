@@ -257,6 +257,8 @@ pub fn messages_text(messages: &[ChatMessage]) -> String {
 pub type KeyResolver<'a> = dyn Fn(&str) -> Result<Option<String>, String> + Sync + 'a;
 /// 작업 스레드로 옮기는 스트리밍용 소유형 키 리졸버.
 pub type OwnedKeyResolver = dyn Fn(&str) -> Result<Option<String>, String> + Send + Sync;
+/// 스트리밍 종료 콜백. 성공이면 Some((업체 id, 전체 답변)), 실패·취소면 None.
+pub type OutcomeHook = dyn Fn(Option<(&str, &str)>) + Send + Sync;
 
 /// 호출 준비가 끝난 후보. 키 원문 필드는 없다(0.6.0): 연결 여부는
 /// DB last4/connected_flag로 판정하고 last4 표시값만 들고 다닌다.
@@ -462,7 +464,8 @@ pub struct CallError {
     /// 실패의 종료 사유. 원래 사유가 부분 답변 계열이면 그 값을,
     /// 아니면 우리 표식 "answer_too_large"를 실어 스트리밍 오류
     /// 이벤트에서도 절단 표식이 정합하게 표시되게 한다(EC2).
-    pub finish_reason: Option<String>,
+    // Box<str>: CallError를 128바이트 미만으로 유지해 result_large_err 경고를 없앤다.
+    pub finish_reason: Option<Box<str>>,
 }
 
 impl CallError {
@@ -511,7 +514,7 @@ impl CallError {
     }
 
     pub(crate) fn with_finish_reason(mut self, reason: Option<String>) -> Self {
-        self.finish_reason = reason;
+        self.finish_reason = reason.map(String::into_boxed_str);
         self
     }
 

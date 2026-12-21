@@ -1,10 +1,10 @@
-// PickZero 프론트 계약 타입·내장 폴백 표 (0.6.6).
+// PickZero 프론트 계약 타입·내장 폴백 표 (0.6.7).
 // 백엔드 IPC 계약 원본은 ../CONTRACT.md입니다. fields IPC가 있으면 그 표를 쓰고,
 // 없으면 아래 내장 24분야 표로 폴백합니다.
 // 이 파일은 화면용 관대 계약입니다(이름 축약·구버전/모의 대비 선택 필드).
 // Rust 구조체의 엄격한 1:1 미러는 ipc.generated.ts(자동 생성)이며,
 // 둘의 드리프트는 app/scripts/check_ipc_types.py가 기계 대조합니다.
-export const APP_VERSION = "0.6.6";
+export const APP_VERSION = "0.6.7";
 /** 평가 기준 버전(CX2): 앱 버전과 별개다. 실백엔드 eval.rs
  * EVAL_VERSION 표기를 미러링하며, 모의 eval 응답도 이 값을 쓴다.
  * 평가 구성이 바뀌어 백엔드 표기가 오르면 여기도 함께 올린다. */
@@ -49,7 +49,7 @@ export interface Provider {
   rpd_limit_origin?: string;
   /** 매니페스트 격리·폴백 경고(정상 시 null, CU2). 한도 화면과 같은 값. */
   manifest_warning?: string | null;
-  /** verifiedAt 90일 초과 재확인 고지(차단 아님, 정상 시 null).
+  /** verifiedAt 30일 초과 재확인 고지(차단 아님, 정상 시 null).
    * 격리·폴백 경고와 분리해 폴백 오표시를 막습니다(RQ 결함1). */
   manifest_notice?: string | null;
   /** 매니페스트 warnings 코드(예: auto-charge-risk). 업체 화면에 표시합니다. */
@@ -125,7 +125,7 @@ export interface Quota {
   cumulative_tokens_limit_origin?: string; neurons_limit_origin?: string;
   limit_note?: string | null;
   manifest_warning?: string | null;
-  /** verifiedAt 90일 초과 재확인 고지(차단 아님, RQ 결함1). */
+  /** verifiedAt 30일 초과 재확인 고지(차단 아님, RQ 결함1). */
   manifest_notice?: string | null;
   warning?: boolean | null;
 }
@@ -657,7 +657,7 @@ export const COST_CONFIRMABLE_HINT =
 export const ERROR_META: Record<IpcErrorCode, IpcErrorMeta> = {
   ANSWER_TOO_LARGE: { hint: "답변이 길이 상한을 넘어 중단했습니다. 중복 한도를 막기 위해 다른 AI로 전환하지 않으니, 질문을 나눠 다시 보내 주세요.", retryable: false, action: "fix-input", destination: "none", retryConfirm: false, severity: "polite" },
   BILLING_CONFIRM_REQUIRED: { hint: "과금 확인 항목에 체크한 뒤 키를 다시 저장해 주세요.", retryable: false, action: "fix-input", destination: "providers", retryConfirm: false, severity: "alert" },
-  CANCELLED: { hint: "필요하면 다시 보내 주세요. 이미 접수된 요청은 한도·과금이 소모됐을 수 있습니다.", retryable: true, action: "none", destination: "none", retryConfirm: true, severity: "polite" },
+  CANCELLED: { hint: "필요하면 다시 보내 주세요. 이미 접수된 요청은 한도·과금이 소모됐을 수 있어, 다시 보내면 중복 소모될 수 있습니다.", retryable: true, action: "none", destination: "none", retryConfirm: true, severity: "polite" },
   CONFIRM_REQUIRED: { hint: "확인 창에서 승인하면 그대로 진행합니다.", retryable: false, action: "confirm", destination: "none", retryConfirm: false, severity: "polite" },
   COST_GUARD_BLOCKED: { hint: "비용 가드가 이 요청을 막았습니다. 모델·주소 경성 차단이라 확인해도 진행할 수 없습니다. 위 사유대로 무료 허용 모델·공식 주소로 고친 뒤 다시 시도해 주세요. 결제수단이 등록된 계정은 업체 정책에 따라 과금될 수 있으며, 이 프로그램은 계정의 결제 상태를 알 수 없습니다.", retryable: false, action: "check-settings", destination: "providers", retryConfirm: false, severity: "alert" },
   DEVELOPER_MODE_REQUIRED: { hint: "설정에서 개발자 모드를 켠 뒤 다시 시도해 주세요.", retryable: false, action: "check-settings", destination: "settings", retryConfirm: false, severity: "polite" },
@@ -749,8 +749,11 @@ export function parseIpcError(raw: unknown): ParsedIpcError {
     };
   }
   return {
-    code: "", message: text.trim(), hint: "", retryable: false,
-    action: "none", destination: "help", retryConfirm: false,
+    // 미등록 코드는 복구 목적지를 단정하지 않는다(SB TZ4).
+    code: "", message: text.trim(),
+    hint: "알 수 없는 오류입니다. 진단 정보를 복사해 신고해 주세요.",
+    retryable: false,
+    action: "none", destination: "none", retryConfirm: false,
     severity: "alert",
     costConfirmable: false, sensitiveScope: null, raw: text,
   };

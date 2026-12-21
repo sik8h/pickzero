@@ -2943,11 +2943,14 @@ async function mockInvokeInner(cmd: string, args: Record<string, unknown>): Prom
       // 실백엔드와 같은 fail-closed: confirm=true 명시가 없으면 거부합니다.
       if (args.confirm !== true)
         throw new Error("INVALID_INPUT:기록 전부삭제는 확인(confirm=true)이 필요합니다. 아무것도 지우지 않았습니다.");
-      // ER2 결함9+RR 결함12 거울: 확인값 둘 다 있을 때만
-      // 대조합니다(백엔드 commands.rs와 동일). 한쪽만 오면
-      // 기존 전부삭제이고, 타입이 틀리면 인자 검증에서 이미
+      // ER2 결함9+SB TO2 거울: 확인값 둘 다 있을 때만 대조하고,
+      // 한쪽만 오면 plain 삭제로 강등하지 않고 거부합니다
+      // (백엔드 commands.rs와 동일). 타입이 틀리면 인자 검증에서 이미
       // 거부돼 아무것도 지우지 않습니다. 최대 id는 목록 첫
       // 항목이 아니라 실제 최대값으로 봅니다.
+      if ((typeof args.expected_total === "number")
+          !== (typeof args.expected_max_id === "number"))
+        throw new Error("INVALID_INPUT:기록 전부삭제 확인값(expected_total·expected_max_id)은 둘 다 보내거나 둘 다 생략해야 합니다. 아무것도 지우지 않았습니다.");
       if (typeof args.expected_total === "number"
           && typeof args.expected_max_id === "number") {
         if (args.expected_total < 0 || args.expected_max_id < 0)

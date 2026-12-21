@@ -310,7 +310,7 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
 | 자체 코드 라이선스 | 0.6.3에서 MIT 확정(루트·app `LICENSE`) | 조치 완료. 이후 0.6.3에서 공개 완료 |
 | 임베딩 모델·토크나이저 | Apache-2.0, 라이선스 원문·고지 동봉(`licenses/`) | 재배포 가능(고지 유지). 98MB 바이너리는 git 대신 릴리스 자산·다운로드 스크립트 권장 |
 | onnxruntime.dll | MIT, 저작권·허가 원문 동봉 | 재배포 가능(고지 유지) |
-| VC 런타임 DLL 10종 | 유효한 Visual Studio 라이선스 보유자가 무수정본을 프로그램과 함께 배포하는 조건부 허용(Microsoft 재배포 목록·약관) | 소스 저장소에 DLL 단독 포함은 피하고, 빌드 시 공식 패키지에서 받거나 vc_redist 부트스트랩 권장. 라이선스 보유 여부 확인 필요 |
+| VC 런타임 DLL 10종 | 유효한 Visual Studio 라이선스 보유자가 무수정본을 프로그램과 함께 배포하는 조건부 허용(Microsoft 재배포 목록·약관) | 소스 저장소에 DLL 단독 포함은 피함. 공식 vc_redist 동봉 배포도 재배포라 같은 VS 라이선스 자격이 필요하며 대안이 아님(2026-12-19 정정). 자격 미확인 동안 설치파일 공개 배포 보류, 보유 여부 확인 필요 |
 | 아이콘 | 0.6.3에서 자체 제작 아이콘으로 교체·확정(`tools/generate_icon.py`, MIT) | 조치 완료 |
 | 설치파일·대용량 바이너리 | 루트 exe/zip, resources 165MB | 저장소에서 제외하고 릴리스 자산으로 분리 |
 
@@ -631,3 +631,18 @@ cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles 
   `-D warnings`를 걸지 않는다.
 - **미확인**: Windows 실기 설치·실행, 실제 API 키 호출, 키 저장
   실동작, Release·서명. 공개 업로드는 별도 승인 사항이다.
+
+## 로컬 누적 (미반영, 버전 0.6.6 유지)
+
+- **매니페스트 신선도 30일 기준(2026-12-20)**: verifiedAt 재확인 경고
+  기준을 90일 초과에서 30일 초과(31일째부터)로 앞당겼다
+  (`VERIFIED_AT_STALE_DAYS=30`). 만료 업체 목록은
+  `manifest::verified_at_expired_on`이 산출하고 경고 문구는 그 목록에서
+  만든다. 표시는 종전대로 차단 없는 manifest_notice 고지+전역 배너이며
+  격리 경고(manifest_warning)와 섞지 않는다. 오프라인 검사
+  `app/tools/check_manifest_freshness.py`(--today/--days/--json/--self-test,
+  종료코드 0=만료 없음·1=만료 있음·2=오류)가 같은 경계로 만료 목록을
+  산출한다. 현행 번들 11곳 verifiedAt 전부 2026-12-18이라 만료 시작일은
+  2027-01-18이다. 업체 페이지 자동 수집·모델 목록 diff·서명 업데이트
+  채널은 미구현·미확인 후속이며, 실 API 호출은 하지 않았다.
+  GitHub 반영·Release·버전 올리기는 승인 게이트라 하지 않았다.

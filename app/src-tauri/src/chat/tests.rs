@@ -457,7 +457,7 @@ fn request_body_sets_max_tokens_4096() {
 
 #[test]
 fn error_message_redacts_key_and_limits_200() {
-    let key = "sk-secret-1234567890";
+    let key = concat!("sk", "-secret-1234567890");
     let body = format!(
         "{{\"error\":{{\"message\":\"bad key {key} {} {key}\"}}}}",
         "x".repeat(300)
@@ -475,7 +475,7 @@ fn error_message_redacts_partial_key_email_account_and_query() {
     // AD2: 현재 키 정확 일치가 아니어도 부분 마스킹 키·이메일·계정ID·
     // URL 쿼리가 업체 원문에서 새지 않아야 한다.
     let body = r#"{"error":{"message":"key sk-...wxyz1234 for user@example.com account_id: 0123456789abcdef0123456789abcdef see https://api.example.com/v1?api_key=secretvalue123"}}"#;
-    let detail = extract_error_message(body, Some("sk-currentkey000000"));
+    let detail = extract_error_message(body, Some(concat!("sk", "-currentkey000000")));
     for secret in [
         "wxyz1234",
         "user@example.com",
@@ -1915,7 +1915,7 @@ fn finish_reason_with_secret_is_dropped() {
         Some("length")
     );
     for reason in [
-        "sk-secretvalue123456",
+        concat!("sk", "-secretvalue123456"),
         "user@example.com",
         "len\u{200b}gth",
         "api_key=secretvalue123",
@@ -2341,14 +2341,7 @@ fn whitespace_wrapped_key_is_trimmed_before_call_ew2() {
 fn retry_after_body_fields_match_sse_paths_ti1() {
     // TI1: 비스트림 본문도 SSE 경로와 같은 필드 집합을 본다.
     // 최상위 retryAfterMs·error.headers 지시가 빠져 있었다.
-    let e = http_error_full(
-        "Groq",
-        429,
-        r#"{"retryAfterMs":90500}"#,
-        None,
-        60,
-        None,
-    );
+    let e = http_error_full("Groq", 429, r#"{"retryAfterMs":90500}"#, None, 60, None);
     assert_eq!(e.retry_after_secs, Some(91));
     let e = http_error_full(
         "Groq",

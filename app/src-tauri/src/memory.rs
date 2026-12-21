@@ -31,7 +31,7 @@
 //!    (`AdjustedCode`가 원래 코드·이유를 담는다).
 
 use rusqlite::types::Value;
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Serialize, Serializer};
 
 /// 비유한값(NaN·±Inf)은 serde_json이 `null`로 내보내 프론트 number 타입과
@@ -301,7 +301,7 @@ fn normalized_corrections(conn: &Connection) -> ApiResult<Vec<Correction>> {
                     }
                     None => {
                         let candidate = gap_cursor;
-                        gap_cursor = gap_cursor.checked_add(1).unwrap_or(i64::MAX);
+                        gap_cursor = gap_cursor.saturating_add(1);
                         candidate
                     }
                 };
@@ -899,7 +899,8 @@ pub fn memory_correct_once(
                         ))
                     })
                     .map_err(|e| internal(e.to_string()))?;
-                let mut best: Option<((bool, i64, i64), (String, String))> = None;
+                type Best = ((bool, i64, i64), (String, String));
+                let mut best: Option<Best> = None;
                 for row in rows {
                     let (from, to, created_at, rowid) = row.map_err(|e| internal(e.to_string()))?;
                     let (valid, ts) = Db::iso_rank(&created_at);
@@ -1325,22 +1326,15 @@ pub fn memory_delete(db: &Db, id: i64) -> ApiResult<i64> {
 /// 실패는 삭제 성공 보고를 바꾸지 않는다(로그만, db.rs 참조).
 pub fn memory_clear(db: &Db) -> ApiResult<MemoryClearResult> {
     let result = in_memory_tx(db, |conn| {
-        // 삭제 대상 선호 코드 수로 센다. 정규화 뷰는 타입·코드 손상
-        // 행을 제외하므로, 그 행까지 지우는 전체삭제 건수와 어긋난다.
-        let deleted_preferences: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM (
-                     SELECT code FROM preferences
-                     UNION SELECT code FROM preference_manual
-                     UNION SELECT from_code FROM corrections
-                     UNION SELECT to_code FROM corrections)",
-                [],
-                |row| row.get(0),
-            )
+        // 건수는 화면 확인 문구와 같은 정규화 뷰 기준으로 센다
+        // (SB UD2): 손상·중복 행의 원시 행수로 세면 확인한
+        // 건수와 삭제 보고가 어긋난다. 실제 삭제는 아래에서
+        // 손상 행까지 전부 지운다.
+        let view = read_memory_view(conn)?;
+        let deleted_preferences = view.preferences.len() as i64;
+        let deleted_corrections = view.corrections.len() as i64;
+        conn.execute("DELETE FROM corrections", [])
             .map_err(|e| internal(e.to_string()))?;
-        let deleted_corrections = conn
-            .execute("DELETE FROM corrections", [])
-            .map_err(|e| internal(e.to_string()))? as i64;
         conn.execute("DELETE FROM preferences", [])
             .map_err(|e| internal(e.to_string()))?;
         conn.execute("DELETE FROM preference_manual", [])

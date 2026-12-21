@@ -127,10 +127,19 @@ const routingProviderLabel = (id: unknown): string =>
 const MOCK_HISTORY_PREFIX = "모의 · ";
 const isMockHistory = (h: HistoryItem): boolean =>
   h.preview.startsWith(MOCK_HISTORY_PREFIX);
-const historyProviderName = (h: HistoryItem): string =>
-  providersCache.find((p) => p.id === h.provider)?.name
-  ?? h.preview.replace(MOCK_HISTORY_PREFIX, "").split(" · ")[1]?.trim()
-  ?? h.provider;
+const historyProviderName = (h: HistoryItem): string => {
+  const known = providersCache.find((p) => p.id === h.provider)?.name;
+  if (known) return known;
+  // 미리보기 폴백 파싱(SB UE5): 접두사는 맨 앞에서만 떼고, 업체명에
+  // " · "가 들어 있어도 가운데 구간 전체를 업체명으로 봅니다.
+  // 빈 구간이면 id로 폴백합니다(빈 업체명 표시 금지).
+  const body = h.preview.startsWith(MOCK_HISTORY_PREFIX)
+    ? h.preview.slice(MOCK_HISTORY_PREFIX.length) : h.preview;
+  const parts = body.split(" · ");
+  const name = (parts.length >= 3 ? parts.slice(1, -1).join(" · ")
+    : parts[1] ?? "").trim();
+  return name || h.provider;
+};
 /** 기록 제목 단일 형식(BS2+CA2): 저장된 미리보기 형식이 경로마다
  * 달라도(백엔드 "분야 · 업체명 · 모델", 모의 "분야 · 업체명") 화면·
  * 검색·내보내기·삭제 확인은 구조화 필드로 만든 이 한 가지 형식만
@@ -182,12 +191,12 @@ const BILLING_RISK_NOTE =
 /** 보관 기간·삭제 범위 고지(AW2/BT2): 기록·설정·도움말·통계 화면 공용.
  * 삭제 동작 신설 없이 현재 사실만 알립니다(전부삭제 동반 범위는 결정 대기). */
 const RETENTION_NOTICE =
-  "보관 기간·삭제 범위: 지난 기록은 자동 만료·개수 상한 없이 직접 지울 때까지 무기한 누적·보관됩니다(화면 표시는 최근 200건). 프로그램은 시작할 때마다 데이터베이스 무결성 검사(quick_check)를 실행하므로, 기록이 쌓여 데이터베이스가 커질수록 시작 검사 시간과 파일 크기가 함께 늘어납니다. 사용량 기록과 라우팅 측정 기록(본문 없음)은 각각 400일 보존을 기준으로 프로그램 시작 때 자동 정리하되, 정리 기준 시각은 현재와 가장 최근 기록+62일 중 이른 쪽이라 오래 사용하지 않았거나 PC 시계가 앞서 있으면 최근 기록보다 338일 이상 오래된 범위까지만 정리될 수 있고, 한 번에 지우는 양도 각각 5,000건으로 제한합니다(나머지는 다음 시작 때 이어서 정리). 현재보다 48시간 넘게 미래로 기록된 사용량·라우팅 시각과 UTC 표기 기록 시각은 시작 때 현재 시각으로 당깁니다. 오류 진단 로그(startup-error.log)는 새 기록을 붙이면 256KiB를 넘을 때 이전 파일을 .old 1개로 밀어내고 새로 쓰지만, .old가 링크이거나 회전에 실패하면 제자리에서 비워 새로 쓰므로 .old가 새로 남지 않을 수 있고, 로그 경로 자체가 링크이거나 일반 파일이 아니면 기록을 거부합니다. 데이터 폴더를 알 수 없으면 임시 폴더의 PickZero 아래에 남깁니다. 기록 1건 삭제·전부 삭제는 지난 기록만 지우며, 라우팅 측정·사용량 기록, 키·설정·분야 기억, 마이그레이션 백업(새 백업을 만들 때만 방금 만든 것과 버전이 가장 큰 기존 백업 1개를 합쳐 최대 2개까지 남기도록 정리하므로, 그 밖의 시점·패턴 밖 파일·정리 실패 시에는 2개보다 많이 남을 수 있음), 진단 로그는 지우지 않습니다.";
+  "보관 기간·삭제 범위: 지난 기록은 자동 만료·개수 상한 없이 직접 지울 때까지 무기한 누적·보관됩니다(화면 표시는 최근 200건). 프로그램은 시작할 때마다 데이터베이스 무결성 검사(quick_check)를 실행하므로, 기록이 쌓여 데이터베이스가 커질수록 시작 검사 시간과 파일 크기가 함께 늘어납니다. 사용량 기록과 라우팅 측정 기록(본문 없음)은 각각 400일 보존을 기준으로 프로그램 시작 때 자동 정리하되, 정리 기준 시각은 현재와 가장 최근 기록+62일 중 이른 쪽이라 오래 사용하지 않았거나 PC 시계가 앞서 있으면 최근 기록보다 338일 이상 오래된 범위까지만 정리될 수 있고, 한 번에 지우는 양도 각각 5,000건으로 제한합니다(나머지는 다음 시작 때 이어서 정리). 현재보다 48시간 넘게 미래로 기록된 사용량·라우팅 시각과 UTC 표기 기록 시각은 시작 때 현재 시각으로 당깁니다. 오류 진단 로그(startup-error.log)는 새 기록을 붙이면 256KiB를 넘을 때 이전 파일을 .old 1개로 밀어내고 새로 쓰지만, .old가 링크이거나 회전에 실패하면 제자리에서 비워 새로 쓰므로 .old가 새로 남지 않을 수 있고, 로그 경로 자체가 링크이거나 일반 파일이 아니면 기록을 거부합니다. 데이터 폴더를 알 수 없으면 임시 폴더의 PickZero 아래에 남깁니다. 기록 1건 삭제·전부 삭제는 지난 기록만 지우며, 라우팅 측정·사용량 기록, 키·설정·분야 기억, 마이그레이션 백업(새 백업을 만들 때만 방금 만든 것과 최근 수정 시각이 가장 늦은 기존 백업 1개를 합쳐 최대 2개까지 남기도록 정리하므로, 그 밖의 시점·패턴 밖 파일·정리 실패 시에는 2개보다 많이 남을 수 있음), 진단 로그는 지우지 않습니다.";
 /** 삭제 시 백업 잔존 고지(V2+BN2·CT2 공용): 기록 단건·전부 삭제와 분야 기억 삭제 모두 현재 DB만 지우고
  * 마이그레이션 백업(freeaihub.db.bak-*)은 건드리지 않습니다. 백업 동반
  * 삭제는 사용자 결정 사항이라 신설하지 않고 사실만 알립니다. */
 const MEMORY_BACKUP_NOTICE =
-  "마이그레이션 백업 파일(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있으며, 이 삭제는 백업 파일을 지우지 않습니다. 백업까지 지우려면 데이터 폴더에서 백업 파일을 직접 삭제해 주세요.";
+  "마이그레이션 백업 파일(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있으며, 이 삭제는 백업 파일을 지우지 않습니다. 백업까지 지우려면 데이터 폴더에서 백업 파일을 직접 삭제해 주세요. 삭제 뒤 WAL(freeaihub.db-wal) 비우기도 시도하지만, 다른 연결이 쓰고 있거나 실패하면 삭제 전 페이지가 WAL에 잠시 남을 수 있습니다.";
 /** 이어묻기 맥락 복수 업체 재전송 고지(CT2): 민감정보 확인창에만 있던
  * 고지를 홈(전송 전)·설정·도움말로 확대한 공용 문구입니다. */
 const SESSION_RESEND_NOTICE =
@@ -681,8 +690,12 @@ function normalizeSettings(settings: Settings): Settings {
 /** 홈 질문 초안(0.6.5): 화면 이동 시 소실 방지. 민감 내용이 있을 수 있어
  * localStorage에 저장하지 않고 이번 실행 메모리에서만 유지합니다. */
 let homeDraft = "";
+/** 초안 세대(SB TM9): 전송 중 같은 문구로 다시 쓴 새 초안을 옛
+ * 전송 완료가 지우지 않게 입력마다 세대를 올립니다. */
+let homeDraftVersion = 0;
 /** 비교 질문 초안: 홈과 같은 메모리 전용(디스크 저장 없음). */
 let compareDraft = "";
+let compareDraftVersion = 0;
 /* 화면 지역 상태의 메모리 전역 승격(BJ2): 화면 이동·재진입에도 입력·선택이
    사라지지 않게 합니다. 첨부 본문·업체 미저장 입력(키 포함)은 민감할 수 있어
    디스크에 저장하지 않고 이번 실행 메모리에서만 유지하며, 저장 시도 뒤 키는 지웁니다. */
@@ -772,6 +785,7 @@ const screenFocusKey = new Map<string, string>();
    옛 DOM에만 기록돼 사라지지 않고, 재진입 시 다시 표시됩니다. 마지막 1건만. */
 type StoredHomeResult =
   | { kind: "chat"; result: ChatResult; note: string; mode: "auto" | "compare"; prompt?: string;
+      ledgerKey?: string;
       /** 완료 시점 첨부 지문(이름+글자 수+본문 해시, DZ2·RX UG8).
        * 부분 실패 배너가 지금 첨부 목록과 같은지 대조해 초안
        * 잔존을 단정하지 않게 합니다. 이름만으로는 같은 이름의
@@ -779,7 +793,7 @@ type StoredHomeResult =
       attachmentFingerprints?: string[];
       fixedSpecialty?: string }
   | { kind: "error"; error: unknown; result?: ChatResult; mode: "auto" | "compare";
-      prompt?: string; fixedSpecialty?: string }
+      prompt?: string; ledgerKey?: string; fixedSpecialty?: string }
   | { kind: "stream"; label: string; provider: string; model?: string; text: string;
       cancelled: boolean; finishReason?: string | null; fixedSpecialty?: string }
   | { kind: "stream-error"; label: string; provider: string; model?: string; text: string;
@@ -909,6 +923,9 @@ function appendSendCompletionNotice(text: string): void {
   updateSendCompletionNotice();
 }
 let globalSend: GlobalSend | null = null;
+/** 초기화 세대(SB TM1/TX1): 새 대화·모의 전환 뒤 늦게 도착한 완료가
+ * 지운 대화·결과를 되살리지 않게 전송 시작 세대를 대조합니다. */
+let resetEpoch = 0;
 let globalSendSeq = 0;
 /** 종료 마감 대기 중(DN2 결함5): 확인 창에서 종료를 확정하면 켜져
  * 새 전송 시작을 막습니다. 백엔드 종료 게이트와 이중 차단입니다. */
@@ -1043,7 +1060,7 @@ function wireGlobalSendBusy(boxId: string): void {
     <span id="global-send-busy" role="status">${esc(globalSend.kind)}이(가) 진행 중입니다. 끝날 때까지 새로 보낼 수 없습니다.</span></p>
     ${liveStream ? `<div class="classify-bar"><strong id="stream-label">${esc(liveStream.label || "분야 판정 중")}</strong>
       <span class="badge" id="stream-provider">${esc(providerDisplayName(liveStream.provider) || "연결 중")}${liveStream.model ? ` · ${esc(liveStream.model)}` : ""}</span>
-      <span class="badge badge-warn">부분 답변 (받는 중)</span>
+      ${liveStream.text.trim() ? `<span class="badge badge-warn">부분 답변 (받는 중)</span>` : `<span class="badge">답변 대기 중</span>`}
       <span class="muted small" id="stream-status" role="status">${esc(liveStream.status)}</span></div>
       <ul class="attempts" id="stream-attempts" aria-label="전환 이력"${liveStream.attempts.length ? "" : " hidden"}>${liveStream.attempts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
       <article class="answer"><div id="stream-text" tabindex="0" aria-label="지금까지 받은 부분 답변">${liveStream.text ? answerTextHtml(liveStream.text) : "(아직 받은 답변이 없습니다)"}</div></article>
@@ -1227,7 +1244,11 @@ function providerCallable(p: Provider, compare: boolean): boolean {
 const providerExcludedText = (p: Provider): string => {
   const kind = providerExcludedKind(p);
   const label = kind ? (ownLabel(EXCLUDED_KIND_LABEL, kind) ?? kind) : "";
-  const reason = p.excluded_reason ? cleanCodeMessage(p.excluded_reason) : "";
+  let reason = p.excluded_reason ? cleanCodeMessage(p.excluded_reason) : "";
+  // 사유 문구의 종류와 재판정 종류가 다르면 낡은 사유를 붙이지
+  // 않습니다(SB UG2: 만료 쿨다운 사유+한도 라벨 모순 방지).
+  const reasonKind = excludedKindFromReason(p.excluded_reason);
+  if (reason && kind && reasonKind && reasonKind !== kind) reason = "";
   return reason ? `${p.name}(${label}: ${reason})` : `${p.name}(${label})`;
 };
 /** 스킬 적용 시 질문 뒤에 붙는 안내 문구(길이 합산·전송 공용 단일 원본). */
@@ -1505,9 +1526,9 @@ function formatAttachmentSize(sizeBytes: number): string {
  * 해석되지 않게 이스케이프합니다. 줄바꿈은 한 줄로 접습니다. */
 const mdEsc = (v: unknown): string =>
   String(v ?? "").replace(/\s+/g, " ").trim()
-    // 최소집합만 이스케이프합니다: 링크·강조·코드·HTML·표로 해석되는
-    // 문자만 막고, - . ( ) # ! 등은 목록 항목 안에서는 무해해 그대로 둡니다.
-    .replace(/([\\`*_\[\]|<>])/g, "\\$1");
+    // ASCII 구두점을 전부 이스케이프합니다(SB TO8): 최소집합만 막으면
+    // 제목·목록·이미지·자동링크 문법이 값 위치에 따라 살아납니다.
+    .replace(/([\\!"#$%&'()*+,\-./:;<=>?@\[\]^_`{|}~])/g, "\\$1");
 /** 로컬 파일로만 저장합니다(전송·서버 저장 없음).
  * DM2: 문서에 붙이지 않은 앵커 클릭은 일부 WebView에서 조용히 무시되고,
  * blob URL을 1초 만에 revoke하면 저장 창이 떠 있는 동안 다운로드가
@@ -1573,6 +1594,21 @@ function truncatedNoticeText(result: ChatResult): string {
   const detail = [...groups.entries()]
     .map(([label, names]) => `${names.join(", ")}: ${label}`).join(" · ");
   return `답변 ${result.answers.length}개 중 ${truncated.length}개가 부분 답변 상태입니다(${detail}).`;
+}
+/** 절단 사유별 다음 행동(SB UK4): 콘텐츠 필터·미지 사유에
+ * "질문을 나눠 다시 보내기"를 무차별 적용하지 않습니다. */
+function truncatedAdvice(result: ChatResult): string {
+  const truncated = truncatedAnswers(result);
+  if (truncated.length && truncated.every((a) => isContentFilterReason(a.finish_reason)))
+    return "질문을 바꿔 다시 보내 주세요.";
+  if (truncated.some((a) => isTruncationReason(a.finish_reason)))
+    return "이어서 받으려면 질문을 나눠 다시 보내 주세요.";
+  return "종료 사유가 확인되지 않아 같은 질문을 그대로 다시 보내면 같은 결과가 나올 수 있습니다.";
+}
+function truncatedAdviceForReason(reason?: string | null): string {
+  if (isContentFilterReason(reason)) return "질문을 바꿔 다시 보내 주세요.";
+  if (isTruncationReason(reason)) return "이어서 받으려면 질문을 나눠 다시 보내 주세요.";
+  return "종료 사유가 확인되지 않아 같은 질문을 그대로 다시 보내면 같은 결과가 나올 수 있습니다.";
 }
 /** 부분실패 판정(ER2 결함8): 호출 전 차단(blocked)만으로는 부분실패가
  * 아닙니다. 실제로 호출해 실패·취소된 시도만 셉니다. */
@@ -1758,7 +1794,7 @@ function saveAnswerMarkdown(
     `- 포함 범위: 아래 답변 본문만 들어갑니다. 질문·첨부 파일·로컬 스킬·이전 대화는 포함되지 않습니다.\n` +
     `- 주의: 답변 본문은 AI가 만든 원문 마크다운 그대로입니다. HTML·링크·외부 이미지 같은 활성 콘텐츠가 들어 있을 수 있으니, 출처를 신뢰할 수 없으면 마크다운 렌더러·브라우저로 열기 전에 내용을 확인하고 링크를 함부로 누르지 마세요.\n\n---\n\n${text}\n`);
   if (started)
-    toast("답변 마크다운 파일 다운로드를 시작했습니다(답변 본문만 포함, 질문·첨부 미포함). 저장 창에서 취소하면 파일이 만들어지지 않습니다. 파일이 보이지 않으면 답변 복사로 직접 저장해 주세요.",
+    toast(`답변 마크다운 파일 다운로드를 시작했습니다(${answerStatusLabel(status, opts?.finishReason)} · 답변 본문만 포함, 질문·첨부 미포함). 저장 창에서 취소하면 파일이 만들어지지 않습니다. 파일이 보이지 않으면 답변 복사로 직접 저장해 주세요.`,
       [{ label: "답변 복사", run: () => { void copyAnswerText(text, status, opts?.finishReason); } }]);
   else
     toast("파일 저장을 시작하지 못했습니다. 대신 답변을 복사해 직접 저장해 주세요.",
@@ -1768,26 +1804,34 @@ function saveAnswerMarkdown(
 function clearHomeDraft(): void {
   cancelHomePreview?.();
   homeDraft = "";
+  homeDraftVersion++;
   const promptEl = document.getElementById("home-prompt") as HTMLTextAreaElement | null;
   if (promptEl) promptEl.value = "";
   renderHomePromptCount("");
   const bar = document.getElementById("classify-bar");
   if (bar) bar.hidden = true;
 }
-/** 전송 성공 뒤에만 비우되, 전송 중에 새로 쓴 초안은 지우지 않습니다. */
-function clearSentHomeDraft(sentRaw: string): void {
-  if (homeDraft.trim() === sentRaw) clearHomeDraft();
+/** 전송 성공 뒤에만 비우되, 전송 중에 새로 쓴 초안은 지우지 않습니다.
+ * 문구 동일성만으로는 같은 문구 재입력·공백만 바꾼 새 초안을
+ * 구분 못 해(SB TM9) 전송 시작 세대와 같을 때만 비웁니다. */
+function clearSentHomeDraft(sentRaw: string, sentVersion?: number): void {
+  if (sentVersion !== undefined
+    ? homeDraftVersion === sentVersion && homeDraft.trim() === sentRaw
+    : homeDraft.trim() === sentRaw) clearHomeDraft();
 }
 /** 비교 초안과 입력란을 비웁니다(전송 성공 뒤 옛 질문 부활 방지). */
 function clearCompareDraft(): void {
   compareDraft = "";
+  compareDraftVersion++;
   const promptEl = document.getElementById("compare-prompt") as HTMLTextAreaElement | null;
   if (promptEl) promptEl.value = "";
   renderComparePromptCount("");
 }
-/** 전송 성공 뒤에만 비우되, 전송 중에 새로 쓴 초안은 지우지 않습니다. */
-function clearSentCompareDraft(sentRaw: string): void {
-  if (compareDraft.trim() === sentRaw) clearCompareDraft();
+/** 전송 성공 뒤에만 비우되, 전송 중에 새로 쓴 초안은 지우지 않습니다(SB TM9). */
+function clearSentCompareDraft(sentRaw: string, sentVersion?: number): void {
+  if (sentVersion !== undefined
+    ? compareDraftVersion === sentVersion && compareDraft.trim() === sentRaw
+    : compareDraft.trim() === sentRaw) clearCompareDraft();
 }
 /* 토스트 큐(AQ/CH·EG2·ET2 결함2~7): 단일 슬롯 덮어쓰기를 없애고
    순서대로 보여줍니다. 읽기 시간은 글자 수 비례(최소 3.5초·최대
@@ -2439,7 +2483,9 @@ function friendlyError(raw: unknown): string {
     return "알 수 없는 문제가 생겼습니다. 다시 시도해도 같으면 오류가 난 화면과 시각을 기록해 주세요.";
   // 취소는 입력 오류가 아닙니다. 백엔드·호출 쪽이 준 취소 사유를
   // 일반 안내로 덮지 않고, 다음 행동만 덧붙입니다.
-  if (code === "CANCELLED" || (code === "INVALID_INPUT" && msg.includes("취소"))) {
+  if (code === "CANCELLED" || (code === "INVALID_INPUT"
+      && /취소(했습니다|됐습니다|되었습니다|됨| 요청|가 필요합니다)/.test(msg)
+      && !msg.includes("취소할 수 없"))) {
     const base = msg || "요청을 취소했습니다.";
     // BR2: 취소도 다른 코드와 같이 ERROR_META hint를 붙입니다(미첨부 정합).
     const hint = ERROR_META.CANCELLED.hint;
@@ -2563,8 +2609,15 @@ function diagnosticText(raw: unknown, screen: string, provider?: string): string
   ].join("\n");
 }
 async function copyDiagnostic(raw: unknown, screen: string, provider?: string): Promise<void> {
-  const text = diagnosticText(raw, screen, provider);
-  const ok = await copyTextWithFallback(text);
+  let text: string;
+  try {
+    text = diagnosticText(raw, screen, provider);
+  } catch {
+    toast("진단 정보를 만들지 못했습니다. 오류가 난 화면과 시각을 직접 기록해 주세요.", undefined, "alert");
+    return;
+  }
+  let ok = false;
+  try { ok = await copyTextWithFallback(text); } catch { ok = false; }
   toast(ok ? "진단 정보를 복사했습니다. 복사 시각은 버튼을 누른 시점 기준입니다. 오류 신고 때 붙여넣어 주세요(키·질문 본문은 포함되지 않습니다)."
     : `복사에 실패했습니다. 아래 정보를 직접 기록해 주세요. ${text.replace(/\n/g, " / ")}`);
 }
@@ -2639,7 +2692,10 @@ function toastError(
   const parsed = parseIpcError(raw);
   // 화면은 오류 시점에 고정합니다. 복사 클릭 때의 현재 화면으로
   // 바뀌면 신고 정보가 어긋납니다(DJ2 결함6).
-  const screenAtError = opts?.prefix ?? currentScreen;
+  // wizard는 화면 id가 아닙니다(SB UP4): 진단 화면값은 실제 현재
+  // 화면으로 고정합니다.
+  const screenAtError = opts?.prefix && opts.prefix !== "wizard"
+    ? opts.prefix : currentScreen;
   const actions: ToastAction[] = [];
   if (opts?.retry && errorRetryable(parsed, true))
     actions.push({
@@ -2660,7 +2716,7 @@ function toastError(
   if (dest)
     actions.push({
       label: DESTINATION_LABEL[dest] ?? "복구 화면으로 가기",
-      run: () => { void go(dest); },
+      run: () => { closeWizard(); void go(dest); },
     });
   if (parsed.code !== "CANCELLED")
     actions.push({
@@ -3405,6 +3461,8 @@ async function confirmMockTransition(nextMock: boolean, invoker?: HTMLElement | 
     { danger: !nextMock || targets.length > 0, invoker });
 }
 function resetConversationState(): void {
+  resetEpoch++;
+  clearRecentSends();
   const oldId = conversation.id;
   if (oldId) void invoke("conversation_clear", { conversation_id: oldId }).catch(() => undefined);
   conversation = freshConversation();
@@ -3644,6 +3702,7 @@ let quotasCacheAt: number | null = null;
 let providersCacheAt: number | null = null;
 let quotaLoadFailed = false;
 let providersLoadFailed = false;
+let lastProvidersError: unknown = null;
 let lastRefreshFailed = false;
 let refreshInFlight: Promise<void> | null = null;
 /** 화면 이동 시 이 시간 안의 성공 조회는 재사용합니다. */
@@ -3725,6 +3784,7 @@ function adoptProviders(providers: Provider[], fetchedAt = Date.now()): void {
   // 걸린 시간만큼 신선도가 과소 표시됩니다.
   providersCacheAt = fetchedAt;
   providersLoadFailed = false;
+  lastProvidersError = null;
   syncRefreshFailed();
   if (quotasCache) lastQuotaSum = summarizeQuotaRemaining(quotasCache, providersCache);
   updateLastStatusAt();
@@ -3745,9 +3805,10 @@ function adoptQuotas(quotas: Quota[], fetchedAt = Date.now()): void {
   renderStatusNav();
   scheduleCooldownRejudge();
 }
-function markProvidersLoadFailed(): void {
+function markProvidersLoadFailed(error?: unknown): void {
   statusChangeSeq++;
   providersLoadFailed = true;
+  if (error !== undefined) lastProvidersError = error;
   syncOnboardingConnectedBanner(false);
   markHomePreviewStale?.("업체 상태 새로고침에 실패했습니다");
   syncRefreshFailed();
@@ -3785,7 +3846,7 @@ async function fetchProvidersAdopt(): Promise<AdoptResult<Provider[]>> {
     if (adopted) adoptProviders(providers, fetchedAt);
     return { value: providers, adopted };
   } catch (e) {
-    if (seq === providersSeq) markProvidersLoadFailed();
+    if (seq === providersSeq) markProvidersLoadFailed(e);
     throw e;
   }
 }
@@ -3930,8 +3991,8 @@ async function refreshStatusInner(): Promise<void> {
     const providers = await withTimeout(
       invoke<Provider[]>("provider_list"), "업체 목록 조회", STATUS_IPC_TIMEOUT_MS);
     if (pSeq === providersSeq) adoptProviders(providers, providersAt);
-  } catch {
-    if (pSeq === providersSeq) markProvidersLoadFailed();
+  } catch (e) {
+    if (pSeq === providersSeq) markProvidersLoadFailed(e);
   }
   const qSeq = ++quotasSeq;
   const quotasAt = Date.now();
@@ -4142,11 +4203,11 @@ function answersHtml(result: ChatResult): string {
         <span class="badge">${esc(a.model)}</span>
         <span class="badge">${(a.latency_ms / 1000).toFixed(1)}초</span>
         ${answerStatusBadge(answerStatusOf(a.finish_reason), a.finish_reason)}
-        <button type="button" class="btn btn-ghost" data-copy="${i}"
+        ${a.text.trim() ? `<button type="button" class="btn btn-ghost" data-copy="${i}"
           aria-label="${esc(a.name)} 답변 복사">복사</button>
         <button type="button" class="btn btn-ghost" data-save-answer="${i}"
-          aria-label="${esc(a.name)} 답변을 마크다운 파일로 저장">파일로 저장</button></div>
-      <div class="answer-text">${answerTextHtml(a.text)}</div>
+          aria-label="${esc(a.name)} 답변을 마크다운 파일로 저장">파일로 저장</button>` : ""}</div>
+      <div class="answer-text">${a.text.trim() ? answerTextHtml(a.text) : "(받은 답변이 없습니다)"}</div>
     </article>`).join("");
 }
 function wireCopyButtons(result: ChatResult): void {
@@ -4213,7 +4274,7 @@ function paintHomeResult(
         ? `<p class="banner">답변이 길이 상한을 넘어 상한까지의 부분 답변만 표시합니다. 기록 본문에는 남지 않으니 필요하면 복사·파일 저장을 해 주세요. ${draftSame ? "질문은 입력란에 그대로 있습니다." : "완료 시점에는 질문을 지우지 않았지만 지금 입력란은 그때와 다릅니다."}</p>` : ""}
       ${truncatedAnswers(s.result).length && !partial
           && !s.result.attempts.some((a) => a.error_code === "ANSWER_TOO_LARGE")
-        ? `<p class="banner">${esc(truncatedNoticeText(s.result))} ${esc(draftNote)} 이어서 받으려면 질문을 나눠 다시 보내 주세요. 다시 보내면 이미 답변한 업체에게도 다시 전송돼 한도·과금될 수 있습니다. 부분 답변도 이어묻기 맥락에 들어가 다음 전송 때 다시 전송될 수 있습니다.</p>`
+        ? `<p class="banner">${esc(truncatedNoticeText(s.result))} ${esc(draftNote)} ${esc(truncatedAdvice(s.result))} 다시 보내면 이미 답변한 업체에게도 다시 전송돼 한도·과금될 수 있습니다. 부분 답변도 이어묻기 맥락에 들어가 다음 전송 때 다시 전송될 수 있습니다.</p>`
         : truncatedAnswers(s.result).length
           ? `<p class="banner">${esc(truncatedNoticeText(s.result))} 부분 답변도 이어묻기 맥락에 들어가 다음 전송 때 다시 전송될 수 있습니다.</p>` : ""}
       ${attemptsHtml(s.result, s.mode)}${answersHtml(s.result)}`;
@@ -4224,8 +4285,12 @@ function paintHomeResult(
       <p class="muted small">완료 시점에는 질문을 지우지 않았습니다. 지금 입력란이 다르면 그 뒤 수정·삭제된 것입니다.</p>
       ${s.result ? attemptsHtml(s.result, s.mode) : ""}
       <div class="row u-center">${errorActionsHtml(s.error, "home")}</div></div>`;
+    const prevForRetry = previousSendNames(s.ledgerKey ?? s.prompt ?? "");
+    const specificNotice = prevForRetry.answered.length > 0
+      || prevForRetry.attempted.length > 0;
     wireErrorActions(s.error, "home", { ...handlers,
-      provider: s.result?.attempts.filter((a) => a.status !== "success").at(-1)?.provider });
+      provider: s.result?.attempts.filter((a) => a.status !== "success").at(-1)?.provider },
+      undefined, specificNotice ? { retryNeedsConfirm: false } : undefined);
   } else if (s.kind === "stream" || s.kind === "stream-error") {
     const isError = s.kind === "stream-error";
     const status: AnswerStatus = isError ? "error"
@@ -4238,13 +4303,13 @@ function paintHomeResult(
     box.innerHTML = `
       <div class="classify-bar" tabindex="-1" data-result-focus><strong>${esc(s.label || "분야 판정")}</strong>
         ${s.fixedSpecialty ? `<span class="badge">선택 분야: ${esc(specialtyLabel(s.fixedSpecialty))} (수동 선택)</span>` : ""}
-        <span class="badge">${esc(providerDisplayName(s.provider) || "연결 중")}</span>
+        <span class="badge">${esc(s.provider ? `${hasText ? "" : "시도 업체: "}${providerDisplayName(s.provider)}` : "연결 중")}</span>
         ${s.model ? `<span class="badge">${esc(s.model)}</span>` : ""}
         ${hasText || displayStatus === "truncated"
           ? answerStatusBadge(displayStatus, s.finishReason)
           : !hasText && s.finishReason && answerStatusOf(s.finishReason) === "truncated"
             ? answerStatusBadge("truncated", s.finishReason) : ""}
-        <span class="muted small" role="status">${isError ? (displayStatus === "truncated" ? `오류 · ${answerStatusLabel(displayStatus, s.finishReason)}` : "오류") : s.cancelled ? "취소됨" : status === "truncated" ? answerStatusLabel(status, s.finishReason) : "완료"}</span></div>
+        <span class="muted small">${isError ? (displayStatus === "truncated" ? `오류 · ${answerStatusLabel(displayStatus, s.finishReason)}` : "오류") : s.cancelled ? "취소됨" : status === "truncated" ? answerStatusLabel(status, s.finishReason) : "완료"}</span></div>
       <article class="answer"><div id="stream-text" tabindex="0" aria-label="${hasText && status !== "complete" ? "부분 답변" : "답변"}">${hasText ? answerTextHtml(s.text) : "(받은 답변이 없습니다)"}</div></article>
       <div class="row" id="stream-actions">
         ${hasText ? `<button type="button" class="btn btn-ghost" id="stream-copy">복사</button>
@@ -4254,9 +4319,11 @@ function paintHomeResult(
            ${errorActionsHtml(s.error, "home")}
            <span class="muted small">${hasText ? "위 부분 답변은 복사·파일 저장이 가능합니다. " : ""}중복 한도 사용을 막기 위해 자동으로 다시 보내지 않았습니다. 완료 시점에는 질문을 지우지 않았습니다.</span>`
         : `<span class="muted small">${s.cancelled
-             ? "전송을 취소했습니다. 지금까지 받은 부분 답변입니다. 기록 본문에는 남지 않으니 필요하면 복사·파일 저장을 해 주세요."
+             ? hasText
+               ? "전송을 취소했습니다. 지금까지 받은 부분 답변입니다. 기록 본문에는 남지 않으니 필요하면 복사·파일 저장을 해 주세요."
+               : "전송을 취소했습니다. 받은 답변은 없습니다."
              : status === "truncated"
-               ? `${answerStatusLabel(status, s.finishReason)} 상태로 끝났습니다.${isContentFilterReason(s.finishReason) ? " 질문을 바꿔 다시 보내 주세요." : " 이어서 받으려면 질문을 나눠 다시 보내 주세요."}`
+               ? `${answerStatusLabel(status, s.finishReason)} 상태로 끝났습니다. ${truncatedAdviceForReason(s.finishReason)}`
                : "답변을 모두 받았습니다."}</span>`}</div>`;
     if (isError) wireErrorActions(s.error, "home", handlers);
     if (hasText) {
@@ -4284,9 +4351,13 @@ function paintHomeResult(
     else if (s.kind === "stream-error")
       announce(`답변을 받지 못했습니다. ${friendlyError(s.error)}`
         + (answerStatusOf(s.finishReason) === "truncated"
-          ? ` ${answerStatusLabel("truncated", s.finishReason)} 상태의 부분 답변이 표시됩니다.` : ""), true);
+          ? (s.text.trim()
+            ? ` ${answerStatusLabel("truncated", s.finishReason)} 상태의 부분 답변이 표시됩니다.`
+            : ` ${answerStatusLabel("truncated", s.finishReason)} 상태로 빈 답변이 왔습니다.`) : ""), true);
     else if (s.kind === "stream")
-      announce(s.cancelled ? "전송을 취소했습니다. 지금까지 받은 부분 답변이 표시됩니다."
+      announce(s.cancelled ? (s.text.trim()
+          ? "전송을 취소했습니다. 지금까지 받은 부분 답변이 표시됩니다."
+          : "전송을 취소했습니다. 받은 답변은 없습니다.")
         : answerStatusOf(s.finishReason) === "truncated"
           ? `${answerStatusLabel("truncated", s.finishReason)} 상태로 끝났습니다.`
           : "답변을 모두 받았습니다.");
@@ -4356,7 +4427,10 @@ function paintCompareResult(
     <div class="classify-bar"><strong>${esc(result.label)}</strong>
       <span class="muted small">답변 ${result.answers.length}개${failed.length ? ` · 실패·차단·취소 ${failed.length}개` : ""}${s.cancelRequested ? " · 취소를 요청했지만 이미 도착한 결과입니다" : ""}</span></div>
     ${partial ? `<p class="banner">일부 업체가 실패·취소됐습니다. ${esc(draftNote)}. 다시 보내면 이미 답변한 업체(${esc(result.answers.map((a) => a.name).join(", "))})에게도 다시 전송돼 한도·과금될 수 있습니다.${esc(cancelledDuplicateNote(result))} 보내기 전 확인 창의 대상 업체를 보고 결정해 주세요.${hasInput ? ` <button type="button" class="btn btn-ghost" id="compare-focus-input">입력란으로 돌아가기</button>` : ""}</p>` : ""}
-    ${truncatedAnswers(result).length && !partial ? `<p class="banner">${esc(truncatedNoticeText(result))} ${esc(draftNote)}. 이어서 받으려면 질문을 나눠 다시 보내 주세요. 다시 보내면 이미 답변한 업체에게도 다시 전송돼 한도·과금될 수 있습니다.</p>`
+    ${result.attempts.some((a) => a.error_code === "ANSWER_TOO_LARGE")
+      ? `<p class="banner">답변이 길이 상한을 넘어 상한까지의 부분 답변만 표시합니다. 기록 본문에는 남지 않으니 필요하면 복사·파일 저장을 해 주세요. ${esc(draftNote)}.</p>` : ""}
+    ${truncatedAnswers(result).length && !partial
+        && !result.attempts.some((a) => a.error_code === "ANSWER_TOO_LARGE") ? `<p class="banner">${esc(truncatedNoticeText(result))} ${esc(draftNote)}. ${esc(truncatedAdvice(result))} 다시 보내면 이미 답변한 업체에게도 다시 전송돼 한도·과금될 수 있습니다.</p>`
       : truncatedAnswers(result).length ? `<p class="banner">${esc(truncatedNoticeText(result))}</p>` : ""}
     ${failed.length ? `<ul class="attempts">${failed.map((a) =>
       `<li>${a.status === "blocked" ? "⊘" : "↪"} <strong>${esc(a.name)}</strong> · ${esc(statusLabel(a.status))} — ${esc(cleanCodeMessage(a.message))}</li>`).join("")}</ul>` : ""}
@@ -4366,11 +4440,11 @@ function paintCompareResult(
           <span class="badge">${esc(a.model)}</span>
           <span class="badge">${(a.latency_ms / 1000).toFixed(1)}초</span>
           ${answerStatusBadge(answerStatusOf(a.finish_reason), a.finish_reason)}
-          <button type="button" class="btn btn-ghost" data-copy="${i}"
+          ${a.text.trim() ? `<button type="button" class="btn btn-ghost" data-copy="${i}"
             aria-label="${esc(a.name)} 답변 복사">복사</button>
           <button type="button" class="btn btn-ghost" data-save-answer="${i}"
-            aria-label="${esc(a.name)} 답변을 마크다운 파일로 저장">파일로 저장</button></div>
-        <div class="answer-text">${answerTextHtml(a.text)}</div>
+            aria-label="${esc(a.name)} 답변을 마크다운 파일로 저장">파일로 저장</button>` : ""}</div>
+        <div class="answer-text">${a.text.trim() ? answerTextHtml(a.text) : "(받은 답변이 없습니다)"}</div>
       </article>`).join("")}</div>`;
   wireCopyButtons(result);
   if (opts?.announceResult)
@@ -4506,22 +4580,59 @@ function estimateInputTokens(text: string): number {
  * 보관해 사전 고지(비교 확인 창)가 둘 다 알리게 합니다.
  * 본문은 보관하지 않고 질문 문자열 대조용으로만 씁니다. */
 interface RecentSendRecord {
-  prompt: string; answered: string[]; attempted: string[];
+  keyHash: string; answered: string[]; attempted: string[]; at: number;
 }
 let recentSendRecords: RecentSendRecord[] = [];
+/** 원장 키 해시(SB TM8): 질문 원문을 메모리에 남기지 않습니다. */
+function ledgerKeyHash(key: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < key.length; i++) {
+    const ch = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${key.length}:${(h2 >>> 0).toString(16)}${(h1 >>> 0).toString(16)}`;
+}
+/** 중복 판정 키(SB TM3/UG4): 빈 질문+첨부·스킬만 보낸 전송도
+ * 기본 질문+첨부 지문+스킬 식별자로 원장에 남고, 같은 질문이라도
+ * 첨부·스킬이 다르면 다른 전송으로 봅니다. */
+function sendLedgerKey(
+  prompt: string, attachments: Attachment[] = [], skillKey = "",
+): string {
+  const base = prompt.trim() || (attachments.length || skillKey
+    ? DEFAULT_ATTACH_PROMPT : "");
+  if (!base && !attachments.length && !skillKey) return "";
+  return [base, ...attachments.map(attachmentFingerprint), skillKey]
+    .join("\n\u0001");
+}
+const RECENT_SEND_TTL_MS = 30 * 60 * 1000;
+function pruneRecentSends(): void {
+  const cutoff = Date.now() - RECENT_SEND_TTL_MS;
+  recentSendRecords = recentSendRecords.filter((r) => r.at >= cutoff);
+}
+function clearRecentSends(): void { recentSendRecords = []; }
 function recordRecentSendNames(
   prompt: string, answered: string[], attempted: string[],
 ): void {
   const key = prompt.trim();
   if (!key) return;
   const uniq = (xs: string[]): string[] =>
-    [...new Set(xs.filter((x) => x !== ""))];
-  const ans = uniq(answered);
-  const att = uniq(attempted).filter((x) => !ans.includes(x));
+    [...new Set(xs.filter((x) => x !== ""))].slice(0, 32);
+  pruneRecentSends();
+  const keyHash = ledgerKeyHash(key);
+  const prev = recentSendRecords.find((r) => r.keyHash === keyHash);
+  // 교체 소실 방지(SB TM2): 같은 질문 재전송이 앞 전송의 답변·시도
+  // 업체를 지우지 않게 합집합으로 병합합니다(답변 업체가 시도
+  // 업체보다 우선합니다).
+  const ans = uniq([...(prev?.answered ?? []), ...answered]);
+  const att = uniq([...(prev?.attempted ?? []), ...attempted])
+    .filter((x) => !ans.includes(x));
   if (!ans.length && !att.length) return;
   recentSendRecords = [
-    { prompt: key, answered: ans, attempted: att },
-    ...recentSendRecords.filter((r) => r.prompt !== key),
+    { keyHash, answered: ans, attempted: att, at: Date.now() },
+    ...recentSendRecords.filter((r) => r.keyHash !== keyHash),
   ].slice(0, 5);
 }
 function recordRecentSend(prompt: string, result: ChatResult): void {
@@ -4546,8 +4657,10 @@ function previousSendNames(
     if (name && !answered.includes(name) && !attempted.includes(name))
       attempted.push(name);
   };
+  pruneRecentSends();
+  const keyHash = ledgerKeyHash(prompt.trim());
   for (const r of recentSendRecords) {
-    if (r.prompt !== prompt.trim()) continue;
+    if (r.keyHash !== keyHash) continue;
     r.answered.forEach(addAns);
     r.attempted.forEach(addAtt);
   }
@@ -4563,7 +4676,8 @@ function previousSendNames(
     addResult(lastCompareResult.result, lastCompareResult.prompt);
   if ((lastHomeResult?.kind === "chat" || lastHomeResult?.kind === "error")
       && lastHomeResult.result)
-    addResult(lastHomeResult.result, lastHomeResult.prompt);
+    addResult(lastHomeResult.result,
+      lastHomeResult.ledgerKey ?? lastHomeResult.prompt);
   return { answered, attempted: attempted.filter((x) => !answered.includes(x)) };
 }
 /** 확인 창에서 이미 고지한 중복 업체 이름(DZ2 과잉 고지 제거).
@@ -4638,7 +4752,7 @@ async function refreshCompareTargets(): Promise<{ targets: CompareTargets; saveB
     providers = await withTimeout(
       invoke<Provider[]>("provider_list"), "업체 목록 조회", STATUS_IPC_TIMEOUT_MS);
   } catch (e) {
-    if (seq === providersSeq) markProvidersLoadFailed();
+    if (seq === providersSeq) markProvidersLoadFailed(e);
     throw e;
   }
   // 세대 불일치(UC1): 더 새 조회가 끼어든 옛 결과로 확인 창을
@@ -4813,7 +4927,7 @@ async function sendChat(
       if (backendScope && !sensitiveConfirmedScopes.has(backendScope)) {
         const scope = await confirmBackendSensitive(mode, e, backendScope, focusId, skillTitle);
         if (!scope)
-          throw new Error("CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다.");
+          throw Object.assign(new Error("CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다."), { notSent: true });
         sensitiveConfirmedScopes.add(scope);
         sensitiveFlags[scope] = true;
         args.sensitive_confirm = sensitiveFlags.current;
@@ -4835,11 +4949,11 @@ async function sendChat(
           prompt + attachments.map((a) => `\n\n--- 첨부 파일 시작: ${a.name} ---\n${a.text}\n--- 첨부 파일 끝: ${a.name} ---`).join(""),
           opts?.resendPrompt, opts?.duplicateDisclosedNames);
         if (!outcome.ok)
-          throw new Error(outcome.reason === "refresh-failed"
+          throw Object.assign(new Error(outcome.reason === "refresh-failed"
             ? "INTERNAL:업체 상태를 다시 확인하지 못해 전송하지 않았습니다. 잠시 뒤 다시 보내 주세요."
             : outcome.reason === "insufficient"
               ? `NOT_CONNECTED:지금 동시 비교로 보낼 수 있는 업체가 ${minTargets}곳 미만이라 전송하지 않았습니다. 호출 불가 업체는 제외되니 AI 연결·한도 화면에서 상태를 확인해 주세요.`
-              : "CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다.");
+              : "CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다."), { notSent: true });
         // 재확인한 대상 목록으로 고정 대상을 교체합니다(CR2 결함6).
         args.confirmed_providers = outcome.targets.sendable.map((p) => p.id);
       } else {
@@ -4852,7 +4966,7 @@ async function sendChat(
             : "")
           + " 계속할까요?",
           "계속 보내기");
-        if (!ok) throw new Error("CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다.");
+        if (!ok) throw Object.assign(new Error("CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다."), { notSent: true });
       }
       args.confirm = true;
     }
@@ -4988,6 +5102,9 @@ interface StreamOutcome {
 }
 /** 스트림 실패에 붙이는 판단 정보(부분 답변·시도 수신 여부·실패 단계). */
 type StreamFailure = Error & {
+  /** 확인 창 취소로 업체에 보내지 않았음이 확정된 오류(SB).
+   * 원장 기록 제외 판정을 메시지 문자열 대조에 기대지 않습니다. */
+  notSent?: boolean;
   partialText?: string;
   partialProvider?: string;
   partialModel?: string;
@@ -5063,6 +5180,7 @@ async function streamChat(
         if (!scope) {
           const cancelled = new Error("CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다.") as StreamFailure;
           cancelled.streamPhase = "user-cancel";
+          cancelled.notSent = true;
           throw cancelled;
         }
         sensitiveConfirmedScopes.add(scope);
@@ -5085,6 +5203,7 @@ async function streamChat(
       if (!ok) {
         const cancelled = new Error("CANCELLED:보내기를 취소했습니다. 이 요청은 전송하지 않았습니다.") as StreamFailure;
         cancelled.streamPhase = "user-cancel";
+        cancelled.notSent = true;
         throw cancelled;
       }
       confirm = true;
@@ -5392,7 +5511,7 @@ function scheduleConversationExpiry(): void {
   const remain = conversation.lastSuccessAt + CONVERSATION_TTL_MS - Date.now();
   const delayMs = remain <= 0
     ? (globalSend ? 60_000 : 1_000)
-    : Math.min(remain, remain % 60_000 || 60_000);
+    : Math.min(remain, 15_000);
   conversationExpiryTimer = window.setTimeout(() => {
     if (expireConversationIfIdle()) return;
     const remainMin = conversation.lastSuccessAt
@@ -5482,6 +5601,8 @@ function updateConversationBar(): void {
   }
 }
 function startNewConversation(): void {
+  resetEpoch++;
+  clearRecentSends();
   // 백엔드 메모리 세션(맥락·분야·업체 고정)도 함께 지웁니다.
   const oldId = conversation.id;
   if (oldId) {
@@ -6152,6 +6273,7 @@ async function renderHome(): Promise<void> {
   });
   promptEl.oninput = () => {
     homeDraft = promptEl.value;
+    homeDraftVersion++;
     renderHomePromptCount(promptEl.value);
     updateSendAvailability();
     window.clearTimeout(classifyTimer);
@@ -6934,7 +7056,7 @@ async function renderHome(): Promise<void> {
     if ((mode === "compare" ? nowUsable + nowConditional : nowUsable) === 0) {
       updateSendAvailability();
       toast(mode === "compare"
-        ? "지금 동시 비교로 보낼 수 있는 업체가 없습니다. 호출 불가 업체는 제외되니 AI 연결·한도 화면에서 상태를 확인해 주세요."
+        ? "지금 동시 비교로 보낼 수 있는 업체가 없습니다. 홈 동시 비교는 1곳부터 보낼 수 있고(비교 화면은 2곳부터), 호출 불가 업체는 제외되니 AI 연결·한도 화면에서 상태를 확인해 주세요."
         : "자동 전환으로 지금 쓸 수 있는 무료 AI가 없습니다. 동시 비교로 바꾸거나 무료 AI를 추가로 연결해 주세요.");
       return;
     }
@@ -7129,6 +7251,12 @@ async function renderHome(): Promise<void> {
     // 현재문 확인만 먼저 켜고, 이전 대화 확인은 백엔드 확인 창에서 따로 받습니다.
     const sensitiveFlags: SensitiveConfirmFlags =
       { current: sensitive.sensitiveConfirm, context: false };
+    // 중복 원장 키·초기화 세대·초안 세대 고정(SB TM3/TM1/TM9).
+    const ledgerKey = sendLedgerKey(rawPrompt, sentFiles,
+      frozenSkill ? `${frozenSkill.id}:${pendingSkillSnapshot?.contentHash ?? ""}` : "");
+    const sendEpoch = resetEpoch;
+    const draftVersionAtSend = homeDraftVersion;
+    const staleAfterReset = (): boolean => sendEpoch !== resetEpoch;
 
     /* 분야 교정 기록(AR2+BW2, V2+BN2): 선택 변경·토글이 아니라 실제
        전송 성공 시에만 1회 기록합니다. 이어묻기 고정 유지·첨부만 전송은
@@ -7211,7 +7339,13 @@ async function renderHome(): Promise<void> {
     };
     const showError = (e: unknown, result?: ChatResult, resultMode: "auto" | "compare" = "auto"): void => {
       // 완료 결과를 전역에 보관해 화면 이동 뒤 재진입해도 재표시합니다(BJ2).
+      if (staleAfterReset()) {
+        sendToken.completionNotice =
+          "초기화한 뒤 이전 전송 결과가 도착해 표시하지 않았습니다. 업체 호출은 이미 이뤄졌을 수 있습니다.";
+        return;
+      }
       lastHomeResult = { kind: "error", error: e, result, mode: resultMode, prompt: rawPrompt,
+        ledgerKey,
         fixedSpecialty: specialtyManualAtSend ? specialtyValue : undefined };
       // EC2: 오류 완료 안내 영속화(토스트 만료·화면 전환 뒤에도 배너 유지).
       sendToken.completionNotice =
@@ -7222,13 +7356,19 @@ async function renderHome(): Promise<void> {
     // 돌려 초안을 유지합니다(AD2). true면 성공 결과입니다.
     const showResult = (result: ChatResult, note: string, resultMode: "auto" | "compare" = "auto"): boolean => {
       // ER2 결함10: 전멸(답변 없음)도 중복전송 원장에 남깁니다.
-      recordRecentSend(rawPrompt, result);
+      recordRecentSend(ledgerKey, result);
       const emptyError = emptyResultError(result);
       if (emptyError) {
         showError(emptyError, result, resultMode);
         return false;
       }
+      if (staleAfterReset()) {
+        sendToken.completionNotice =
+          "초기화한 뒤 이전 전송 결과가 도착해 표시하지 않았습니다. 업체 호출은 이미 이뤄졌을 수 있습니다.";
+        return true;
+      }
       lastHomeResult = { kind: "chat", result, note, mode: resultMode, prompt: rawPrompt,
+        ledgerKey,
         attachmentFingerprints: sentFiles.map(attachmentFingerprint),
         fixedSpecialty: specialtyManualAtSend ? specialtyValue : undefined };
       const partialResult = hasPartialFailure(result);
@@ -7258,7 +7398,7 @@ async function renderHome(): Promise<void> {
         // 스냅샷으로 보내지 않고 초안·첨부를 그대로 둡니다.
         const outcome = await confirmCompareSend(1, "비교를 시작할까요?", sentSkillTitle,
           sendPrompt + sendAttachments.map((a) => `\n\n--- 첨부 파일 시작: ${a.name} ---\n${a.text}\n--- 첨부 파일 끝: ${a.name} ---`).join(""),
-          rawPrompt);
+          ledgerKey);
         if (prepCancelRequested(sendToken)) {
           sendToken.completionNotice = PREP_CANCEL_NOTICE;
           toast("전송 준비 중에 취소했습니다. 아무것도 전송하지 않았습니다.");
@@ -7304,9 +7444,9 @@ async function renderHome(): Promise<void> {
           result = await sendChat(sendPrompt, specialtyValue, mode, sendAttachments,
             sensitiveFlags, null, compareControl, true, "home-prompt", sentSkillTitle,
             { confirmedProviders: outcome.targets.sendable.map((p) => p.id),
-              resendPrompt: rawPrompt, minCompareTargets: 1,
+              resendPrompt: ledgerKey, minCompareTargets: 1,
               duplicateDisclosedNames:
-                disclosedDuplicateNames(outcome.targets, rawPrompt) });
+                disclosedDuplicateNames(outcome.targets, ledgerKey) });
         } finally { compareControl.settled = true; }
         // 부분 실패면 초안·첨부를 지우지 않습니다(AK2 결함3).
         const partial = hasPartialFailure(result);
@@ -7317,8 +7457,9 @@ async function renderHome(): Promise<void> {
           ? "취소를 요청했지만 이미 도착한 동시 비교 결과입니다. 이전 대화 맥락은 보내지 않았고 결과는 이어묻기 대화에 추가되지 않았습니다."
           : "동시 비교 결과입니다. 이전 대화 맥락은 보내지 않았고 결과는 이어묻기 대화에 추가되지 않았습니다.", "compare");
         if (shownCompare) applyPendingSkillSnapshot();
-        if (shownCompare && !partial && !truncatedAnswers(result).length) {
-          clearSentHomeDraft(rawPrompt);
+        if (shownCompare && !partial && !truncatedAnswers(result).length
+            && !staleAfterReset()) {
+          clearSentHomeDraft(rawPrompt, draftVersionAtSend);
           removeSentAttachments();
         }
         await refreshStatus();
@@ -7607,7 +7748,7 @@ async function renderHome(): Promise<void> {
             : "답변 없이 전송이 끝났습니다.";
           const emptyError = new Error(
             `EMPTY_RESPONSE:${emptyLabel} 질문은 그대로 있습니다.`);
-          lastHomeResult = { kind: "stream-error", label: outcome.label,
+          if (!staleAfterReset()) lastHomeResult = { kind: "stream-error", label: outcome.label,
             provider: outcome.provider, model: outcome.model, text: "", error: emptyError,
             finishReason: outcome.finishReason,
             fixedSpecialty: specialtyManualAtSend ? specialtyValue : undefined };
@@ -7618,13 +7759,13 @@ async function renderHome(): Promise<void> {
           return;
         }
         if (outcome.kind === "done")
-          recordRecentSendNames(rawPrompt,
+          recordRecentSendNames(ledgerKey,
             outcome.provider ? [providerDisplayName(outcome.provider)] : [], []);
         else if (outcome.provider)
           // ER2 결함10: 스트림 취소도 중복전송 원장에 남깁니다.
-          recordRecentSendNames(rawPrompt, [],
+          recordRecentSendNames(ledgerKey, [],
             [providerDisplayName(outcome.provider)]);
-        lastHomeResult = { kind: "stream", label: outcome.label,
+        if (!staleAfterReset()) lastHomeResult = { kind: "stream", label: outcome.label,
           provider: outcome.provider, model: outcome.model,
           text: outcome.text,
           cancelled: outcome.kind === "cancelled",
@@ -7637,7 +7778,7 @@ async function renderHome(): Promise<void> {
         else
           // EC2: 취소 완료 안내 영속화.
           sendToken.completionNotice =
-            "전송을 취소했습니다. 지금까지 받은 부분 답변만 표시되며, 완료 시점에는 질문과 첨부를 지우지 않았습니다.";
+            "전송을 취소했습니다. 지금까지 받은 부분 답변만 표시되며, 완료 시점에는 질문과 첨부를 지우지 않았습니다. 시도 전 취소여도 하루 질문 수 집계용 라우팅 측정 기록 1건은 남을 수 있습니다(지난 기록에는 남지 않습니다).";
         paintHomeResult(paintHandlers, true);
         // 답변이 도착했거나 취소했지만 이미 전송이 시작된 경우에만
         // 스냅샷 기준을 전진시킵니다(DV2).
@@ -7647,11 +7788,12 @@ async function renderHome(): Promise<void> {
             void recordCorrectionOnce();
           // EC2: 절단 답변 시 초안·첨부 유지(삭제 금지). 이어묻기
           // 맥락 진입은 기존 결정대로 유지합니다.
-          if (answerStatusOf(outcome.finishReason) !== "truncated") {
-            clearSentHomeDraft(rawPrompt);
+          if (answerStatusOf(outcome.finishReason) !== "truncated"
+              && !staleAfterReset()) {
+            clearSentHomeDraft(rawPrompt, draftVersionAtSend);
             removeSentAttachments();
           }
-          pinConversation({
+          if (!staleAfterReset()) pinConversation({
             conversationId: outcome.conversationId ?? conversationId,
             specialtyCode: outcome.specialty || specialtyValue,
             specialtyManual: specialtyManualAtSend,
@@ -7667,24 +7809,25 @@ async function renderHome(): Promise<void> {
         cancelDeltaFrame();
         const failure = streamError as StreamFailure;
         const partial = failure.partialText ?? "";
+        // 사용자가 확인 창에서 취소한 경우는 폴백하지 않습니다.
+        if (failure.streamPhase === "user-cancel") {
+          if (!staleAfterReset())
+            lastHomeResult = { kind: "note", title: "보내기를 취소했습니다.",
+              message: friendlyError(streamError) };
+          sendToken.completionNotice =
+            "보내기를 취소했습니다. 아무것도 전송하지 않았고 질문과 첨부는 그대로 있습니다.";
+          paintHomeResult(paintHandlers, true);
+          return;
+        }
         if ((control.cancelled && !failure.cancelUnconfirmed)
           || errorCode(streamError) === "CANCELLED") {
-          lastHomeResult = { kind: "stream", label: failure.partialLabel || streamLabel,
+          if (!staleAfterReset()) lastHomeResult = { kind: "stream", label: failure.partialLabel || streamLabel,
             provider: failure.partialProvider || streamProvider,
             model: failure.partialModel || streamModel,
             text: partial, cancelled: true,
             fixedSpecialty: specialtyManualAtSend ? specialtyValue : undefined };
           sendToken.completionNotice =
-            "전송을 취소했습니다. 지금까지 받은 부분 답변만 표시되며, 완료 시점에는 질문과 첨부를 지우지 않았습니다.";
-          paintHomeResult(paintHandlers, true);
-          return;
-        }
-        // 사용자가 확인 창에서 취소한 경우는 폴백하지 않습니다.
-        if (failure.streamPhase === "user-cancel") {
-          lastHomeResult = { kind: "note", title: "보내기를 취소했습니다.",
-            message: friendlyError(streamError) };
-          sendToken.completionNotice =
-            "보내기를 취소했습니다. 아무것도 전송하지 않았고 질문과 첨부는 그대로 있습니다.";
+            "전송을 취소했습니다. 지금까지 받은 부분 답변만 표시되며, 완료 시점에는 질문과 첨부를 지우지 않았습니다. 시도 전 취소여도 하루 질문 수 집계용 라우팅 측정 기록 1건은 남을 수 있습니다(지난 기록에는 남지 않습니다).";
           paintHomeResult(paintHandlers, true);
           return;
         }
@@ -7695,10 +7838,10 @@ async function renderHome(): Promise<void> {
           const attemptedName = providerDisplayName(
             failure.partialProvider || streamProvider);
           if (attemptedName)
-            recordRecentSendNames(rawPrompt, [], [attemptedName]);
+            recordRecentSendNames(ledgerKey, [], [attemptedName]);
           else if (ledgerAttemptedNames.length)
-            recordRecentSendNames(rawPrompt, [], ledgerAttemptedNames);
-          lastHomeResult = { kind: "stream-error", label: failure.partialLabel || streamLabel,
+            recordRecentSendNames(ledgerKey, [], ledgerAttemptedNames);
+          if (!staleAfterReset()) lastHomeResult = { kind: "stream-error", label: failure.partialLabel || streamLabel,
             provider: failure.partialProvider || streamProvider,
             model: failure.partialModel || streamModel,
             text: partial, error: streamError, finishReason: failure.finishReason,
@@ -7739,8 +7882,11 @@ async function renderHome(): Promise<void> {
           "실시간 전송이 안 돼 일반 전송으로 받은 결과입니다.");
         if (shownFallback) applyPendingSkillSnapshot();
         if (shownFallback && !salvageOnly) {
-          if (!truncatedAnswers(result).length) clearSentHomeDraft(rawPrompt);
-          pinConversation({
+          // 부분 실패면 비교 경로와 같이 초안·첨부를 유지합니다(SB TM4).
+          const keepDraft = hasPartialFailure(result)
+            || truncatedAnswers(result).length > 0 || staleAfterReset();
+          if (!keepDraft) clearSentHomeDraft(rawPrompt, draftVersionAtSend);
+          if (!staleAfterReset()) pinConversation({
             conversationId: result.conversation_id ?? conversationId,
             specialtyCode: result.specialty, specialtyManual: specialtyManualAtSend,
             specialtyLabel: result.label,
@@ -7749,16 +7895,15 @@ async function renderHome(): Promise<void> {
             userChars: charCount(sendPrompt),
             answerChars: charCount(result.answers[0]?.text ?? ""),
           });
-          if (!truncatedAnswers(result).length) removeSentAttachments();
+          if (!keepDraft) removeSentAttachments();
         }
         await refreshStatus();
       }
     } catch (e) {
       // ER2 결함10: 전송하지 않았다고 확정된 취소가 아니면, 시도했을
       // 수 있는 업체를 원장에 남겨 다음 확인 창이 중복을 고지하게 합니다.
-      if (ledgerAttemptedNames.length
-          && !String(e).includes("이 요청은 전송하지 않았습니다"))
-        recordRecentSendNames(rawPrompt, [], ledgerAttemptedNames);
+      if (ledgerAttemptedNames.length && !(e as StreamFailure)?.notSent)
+        recordRecentSendNames(ledgerKey, [], ledgerAttemptedNames);
       showError(e);
     } finally {
       liveStream = null;
@@ -7806,7 +7951,8 @@ async function renderProviders(): Promise<void> {
     </div>`;
     $("providers-reload").onclick = () => { void go("providers"); };
     $("providers-diagnostic").onclick = () => {
-      void copyDiagnostic(new Error("INTERNAL:업체 목록 조회 실패"), "providers");
+      void copyDiagnostic(lastProvidersError
+        ?? new Error("INTERNAL:업체 목록 조회 실패"), "providers");
     };
     return;
   }
@@ -8792,11 +8938,36 @@ async function renderQuota(): Promise<void> {
 }
 
 /* ---------- 화면 4. 기록 ---------- */
+/** history_snapshot 응답 형태 검증(SB UE6): 깨진 응답을 빈 목록·
+ * NaN 건수로 표시하지 않고 오류로 올립니다. */
+function validateHistorySnapshot(raw: unknown): HistorySnapshot {
+  const bad = (): never => {
+    throw new Error("INTERNAL:기록 조회 응답 형식이 올바르지 않습니다. 화면을 다시 불러와 주세요.");
+  };
+  if (!raw || typeof raw !== "object") bad();
+  const r = raw as { items?: unknown; total?: unknown };
+  if (!Array.isArray(r.items)
+      || typeof r.total !== "number" || !Number.isSafeInteger(r.total)
+      || r.total < 0 || r.total < r.items.length) bad();
+  for (const it of r.items as unknown[]) {
+    if (!it || typeof it !== "object") bad();
+    const h = it as Record<string, unknown>;
+    if (typeof h.id !== "number" || !Number.isSafeInteger(h.id) || h.id <= 0
+        || typeof h.ts !== "string" || typeof h.specialty !== "string"
+        || typeof h.provider !== "string" || typeof h.model !== "string"
+        || typeof h.status !== "string" || typeof h.preview !== "string")
+      bad();
+  }
+  return raw as HistorySnapshot;
+}
+async function fetchHistorySnapshot(): Promise<HistorySnapshot> {
+  return validateHistorySnapshot(await withTimeout(
+    invoke<unknown>("history_snapshot"), "기록 조회", STATUS_IPC_TIMEOUT_MS));
+}
 async function renderHistory(preserve?: { q: string; focus: boolean }): Promise<void> {
   // 목록(최근 200건)과 총건수는 한 번의 조회(스냅샷)로 함께 받습니다.
   // 따로 받으면 그 사이 기록 변경으로 목록·총건수가 어긋날 수 있습니다.
-  const snapshot = await withTimeout(invoke<HistorySnapshot>("history_snapshot"),
-    "기록 조회", STATUS_IPC_TIMEOUT_MS);
+  const snapshot = await fetchHistorySnapshot();
   const historyFetchedAt = Date.now();
   const saveBody = await freshSaveBody();
   const items = snapshot.items;
@@ -8914,19 +9085,22 @@ async function renderHistory(preserve?: { q: string; focus: boolean }): Promise<
         setDeleting(true);
         beginGlobalTask("history", "기록 삭제");
         try {
-          const r = await invoke<{ deleted: number }>("history_delete_one", { id, confirm: true });
+          const r = await withTimeout(
+            invoke<{ deleted: number }>("history_delete_one", { id, confirm: true }),
+            "기록 삭제", STATUS_IPC_TIMEOUT_MS);
           // 실제로 1건 지워졌을 때만 성공으로 알립니다.
           toast(r.deleted === 1
             ? "기록 1건을 삭제했습니다. 마이그레이션 백업(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있습니다."
             : `삭제 건수가 예상(1건)과 다릅니다(실제 ${r.deleted}건). 이미 삭제됐거나 찾을 수 없는 기록입니다. 목록을 새로 불러옵니다.`);
           // 검색어(전역)와 검색 칸 포커스를 유지한 채 go()로 다시 그립니다(BJ2).
           // 이탈·재진입한 새 화면도 전역 상태 기준으로 잠금을 풉니다(DY2).
-          setDeleting(false);
           endGlobalTask("history");
           if (currentScreen === "history" && goSeq === seqAtStart) {
             historyFocusSearch = true;
-            await go("history");
-          }
+            // 잠금을 유지한 채 재렌더해 활성 창을 없앱니다(SB TO6).
+            // 새 화면이 전역 잠금을 표시하고, 재렌더 뒤 해제합니다.
+            try { await go("history"); } finally { setDeleting(false); }
+          } else setDeleting(false);
         } catch (e) {
           // 재시도는 삭제 버튼을 다시 눌러 확인 창부터 거칩니다(BR2).
           toastError(e, {
@@ -8973,6 +9147,7 @@ async function renderHistory(preserve?: { q: string; focus: boolean }): Promise<
       searchEl.setSelectionRange(end, end);
     }
   }
+  if (!searchEl) historyFocusSearch = false;
   if (exportBtn) exportBtn.onclick = () => {
     // 내보내기는 이 PC에서 파일로만 만들며 어디에도 전송하지 않습니다.
     // 범위는 지금 화면에 보이는 기록(검색 중이면 검색 결과)만입니다.
@@ -8982,7 +9157,8 @@ async function renderHistory(preserve?: { q: string; focus: boolean }): Promise<
         ? `최근 ${visibleRows.length}건 (전체 ${total}개 중 표시 중인 기록만)`
         : `전체 ${visibleRows.length}개`;
     const lines = [`# PickZero 지난 기록 (${scope})`, "",
-      `내보낸 시각: ${formatDateTime(new Date())} · ${scope}`,
+      `내보낸 시각: ${formatDateTime(new Date())} · 기록 조회 시각: ${formatDateTime(historyFetchedAt)} · ${scope}`,
+      "이 파일은 위 조회 시각의 기록 목록 기준입니다. 그 뒤 생기거나 지워진 기록은 반영되지 않았을 수 있습니다.",
       "이 파일에는 날짜·분야·업체명·모델·상태와 모의 기록 여부만 들어갑니다. 설정에서 본문 저장이 켜져 있어도 질문·답변 본문은 포함되지 않습니다.",
       "주의: 분야·업체명·모델명 같은 동적 값은 HTML 태그·마크다운 링크 문법 문자를 이스케이프해 넣었지만, 업체명·모델명에 URL 문자열이 들어 있으면 마크다운 렌더러가 자동 링크로 바꿀 수 있습니다. 출처를 신뢰할 수 없으면 렌더러·브라우저로 열기 전에 내용을 확인하고 링크를 함부로 누르지 마세요.", ""];
     for (const h of visibleRows) {
@@ -9017,32 +9193,48 @@ async function renderHistory(preserve?: { q: string; focus: boolean }): Promise<
       // ER2 결함9: 확인한 총건수·최대 id를 백엔드에 함께 보내, 확인 뒤
       // 기록이 바뀌면 아무것도 지우지 않고 바뀐 건수로 다시 확인받습니다.
       let shownTotal = total;
-      for (;;) {
-        const fresh = await withTimeout(invoke<HistorySnapshot>("history_snapshot"),
-          "기록 조회", STATUS_IPC_TIMEOUT_MS);
+      // 재확인 루프 상한(SB TO2): 기록이 계속 바뀌면 무한히 묻지 않고
+      // 중단해 사용자가 다시 시작하게 합니다.
+      for (let attempt = 0; ; attempt++) {
+        const fresh = await fetchHistorySnapshot();
         const changed = fresh.total !== shownTotal;
         const ok = await confirmModal("기록을 전부 지울까요?",
           `${changed ? `기록 수가 ${shownTotal}개에서 ${fresh.total}개로 바뀌었습니다. ` : ""}`
           + `기록 ${fresh.total}개가 모두 삭제됩니다.${fresh.total > fresh.items.length ? ` 화면에는 최근 ${fresh.items.length}건만 표시 중이지만, 표시되지 않은 기록까지 전부 지워집니다.` : ""} 라우팅 측정·사용량 기록, 키·설정·분야 기억, 진단 로그는 지워지지 않습니다. ${MEMORY_BACKUP_NOTICE} 되돌릴 수 없습니다.`,
           "전부 삭제", "취소", { danger: true, invoker: clearBtn });
-        if (!ok) { setDeleting(false); endGlobalTask("history"); focusWithScroll(clearBtn); return; }
+        if (!ok) {
+          endGlobalTask("history");
+          // 취소 뒤에도 바뀐 총건수를 반영합니다(SB TO4).
+          if (fresh.total !== total && currentScreen === "history"
+              && goSeq === seqAtStart) {
+            try { await go("history"); } finally { setDeleting(false); }
+          } else { setDeleting(false); focusWithScroll(clearBtn); }
+          return;
+        }
         try {
-          const r = await invoke<{ deleted: number }>("history_clear", {
+          const r = await withTimeout(invoke<{ deleted: number }>("history_clear", {
             confirm: true, expected_total: fresh.total,
             expected_max_id: fresh.items[0]?.id ?? 0,
-          });
-          toast(`기록 ${r.deleted}개를 삭제했습니다. 마이그레이션 백업(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있습니다.`);
+          }), "기록 전부 삭제", STATUS_IPC_TIMEOUT_MS);
+          toast(r.deleted === fresh.total
+            ? `기록 ${r.deleted}개를 삭제했습니다. 마이그레이션 백업(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있습니다.`
+            : `삭제 건수가 확인한 건수(${fresh.total}개)와 다릅니다(실제 ${r.deleted}개). 목록을 새로 불러옵니다. 마이그레이션 백업(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있습니다.`);
+          historySearch = "";
+          historyFocusSearch = false;
           break;
         } catch (e) {
           if (!String(e).includes("확인한 기록 수와 달라")) throw e;
+          if (attempt >= 2)
+            throw new Error("INTERNAL:기록이 계속 바뀌어 전부 삭제를 중단했습니다. 아무것도 지우지 않았으니 잠시 뒤 다시 시도해 주세요.");
           shownTotal = fresh.total;
           toast("확인 뒤 기록이 바뀌어 아무것도 지우지 않았습니다. 바뀐 건수로 다시 확인해 주세요.", undefined, "alert");
         }
       }
       // 이탈·재진입한 새 화면도 전역 상태 기준으로 잠금을 풉니다(DY2).
-      setDeleting(false);
       endGlobalTask("history");
-      if (currentScreen === "history" && goSeq === seqAtStart) await go("history");
+      if (currentScreen === "history" && goSeq === seqAtStart) {
+        try { await go("history"); } finally { setDeleting(false); }
+      } else setDeleting(false);
     } catch (e) {
       toastError(e, {
         retry: () => { if (clearBtn.isConnected) clearBtn.click(); else void go("history"); },
@@ -9165,6 +9357,7 @@ async function renderCompare(): Promise<void> {
   renderComparePromptCount(compareDraft);
   comparePromptEl.oninput = () => {
     compareDraft = comparePromptEl.value;
+    compareDraftVersion++;
     renderComparePromptCount(comparePromptEl.value);
   };
   wirePromptPaste(comparePromptEl);
@@ -9204,6 +9397,9 @@ async function renderCompare(): Promise<void> {
   };
   /** true면 호출 쪽이 전송 잠금을 푼 뒤 비교 화면을 다시 그립니다. */
   const sendCompareInner = async (prompt: string, sendToken: GlobalSend): Promise<boolean> => {
+    const sendEpoch = resetEpoch;
+    const draftVersionAtSend = compareDraftVersion;
+    const staleAfterReset = (): boolean => sendEpoch !== resetEpoch;
     const sensitive = await confirmSensitive(
       [{ label: "질문", text: prompt }], "compare", "compare-prompt");
     if (prepCancelRequested(sendToken)) {
@@ -9286,14 +9482,16 @@ async function renderCompare(): Promise<void> {
       // 질문 초안은 지우지 않고, 다음 행동은 retryable/action으로 분기합니다.
       const emptyError = emptyResultError(result);
       if (emptyError) {
-        lastCompareResult = { kind: "error", error: emptyError, result,
-          title: "비교 답변을 받지 못했습니다.", prompt };
+        if (!staleAfterReset())
+          lastCompareResult = { kind: "error", error: emptyError, result,
+            title: "비교 답변을 받지 못했습니다.", prompt };
         sendToken.completionNotice =
           `동시 비교가 오류로 끝났습니다. ${friendlyError(emptyError)} 완료 시점에는 질문을 지우지 않았습니다.`;
         return true;
       }
-      lastCompareResult = { kind: "chat", result,
-        cancelRequested: compareControl.cancelRequested, prompt };
+      if (!staleAfterReset())
+        lastCompareResult = { kind: "chat", result,
+          cancelRequested: compareControl.cancelRequested, prompt };
       const truncatedCompare = truncatedAnswers(result).length > 0;
       sendToken.completionNotice =
         (compareControl.cancelRequested
@@ -9307,16 +9505,18 @@ async function renderCompare(): Promise<void> {
           : `전송 성공: 동시 비교 답변 ${result.answers.length}개를 받았습니다.`
             + (failed.length ? ` 호출 전 차단 ${failed.length}개는 호출하지 않았습니다.` : ""));
       // 부분 실패·절단 답변이면 초안을 지우지 않습니다(AK2 결함3, EC2).
-      if (!partialFailure && !truncatedCompare) clearSentCompareDraft(prompt);
+      if (!partialFailure && !truncatedCompare && !staleAfterReset())
+        clearSentCompareDraft(prompt, draftVersionAtSend);
       return true;
     } catch (e) {
       // ER2 결함7·10: 취소·오류로 결과 없이 끝나도 확인 대상 업체를
       // 시도 업체로 원장에 남겨 다음 확인 창이 중복 전송을 고지합니다.
       // 전송하지 않았다고 확정된 취소는 제외합니다.
-      if (!String(e).includes("이 요청은 전송하지 않았습니다"))
+      if (!(e as StreamFailure)?.notSent)
         recordRecentSendNames(prompt, [],
           targetsNow.sendable.map((p) => p.name));
-      lastCompareResult = { kind: "error", error: e, title: "비교를 마치지 못했습니다.", prompt };
+      if (!staleAfterReset())
+        lastCompareResult = { kind: "error", error: e, title: "비교를 마치지 못했습니다.", prompt };
       // EC2: 오류 완료 안내 영속화.
       sendToken.completionNotice =
         `동시 비교가 오류로 끝났습니다. ${friendlyError(e)} 완료 시점에는 질문을 지우지 않았습니다.`;
@@ -9605,7 +9805,14 @@ async function renderSettings(): Promise<void> {
         const fullySuperseded = (Object.keys(patch) as Array<keyof Settings>)
           .every((k) => later.some(
             (p) => Object.prototype.hasOwnProperty.call(p, k)));
-        if (fullySuperseded) return;
+        if (fullySuperseded) {
+          // 뒤 패치가 본문 저장을 다시 다루지 않으면 보류 고지를
+          // 여기서 소진합니다(SB UD3 소실 방지).
+          if (pendingSaveBodyOffNotice
+              && !later.some((p) => Object.prototype.hasOwnProperty.call(p, "save_body")))
+            { pendingSaveBodyOffNotice = false; toast(SAVE_BODY_OFF_NOTICE); }
+          return;
+        }
         toastError(e, {
           retry: () => {
             /* 재시도가 최신 의도를 덮지 않게(CV2 결함5): 실패 뒤 같은
@@ -9627,6 +9834,10 @@ async function renderSettings(): Promise<void> {
         });
         if (!rechecked)
           toast("현재 저장값 재확인도 실패해 표시값이 실제 저장값과 다를 수 있습니다. 설정 화면을 다시 열어 확인해 주세요.");
+        if (pendingSaveBodyOffNotice) {
+          pendingSaveBodyOffNotice = false;
+          toast(SAVE_BODY_OFF_NOTICE);
+        }
       } finally {
         endGlobalTask("settings");
         const i = settingsPendingPatches.indexOf(patch);
@@ -11546,24 +11757,38 @@ async function renderHelp(): Promise<void> {
       <li>데이터베이스 형식 버전은 현재 <strong>v5</strong>입니다. 새 버전
         앱이 형식을 올릴 때는 같은 데이터 폴더에
         <strong>freeaihub.db.bak-&lt;이전버전&gt;</strong> 백업을 먼저
-        남기고(새 백업을 만든 직후에만 방금 만든 것과 버전이 가장 큰
+        남기고(새 백업을 만든 직후에만 방금 만든 것과 최근 수정 시각이 가장 늦은
         기존 백업 1개를 합쳐 최대 2개까지 남기도록 정리하므로, 그
         밖의 시점·패턴 밖 파일·정리 실패 시에는 2개보다 많이 남을 수
         있음), 백업에 실패하면 형식을 올리지 않고
-        시작을 중단합니다.</li>
-      <li>이전 버전 앱으로 되돌리면, 더 새 형식(v5보다 새 버전)의
-        데이터베이스는 열기를 거부하고 데이터를 바꾸지 않습니다.
+        시작을 중단합니다. 형식이 이미 v5여도 시작 자가복구가
+        필요하면 복구 전에 같은 방식의 백업을 남기고 같은 기준으로
+        정리하며, 백업에 실패하면 복구를 중단합니다.</li>
+      <li>이전 버전 앱으로 되돌리면, 그 앱이 지원하는 형식보다 새
+        형식의 데이터베이스는 열기를 거부하고 데이터를 바꾸지
+        않습니다(앱 버전 숫자가 아니라 데이터베이스 형식 버전
+        비교입니다).</li>
+      <li>백업 파일은 형식을 올리기 직전 상태라, 백업으로 교체하면
+        그 뒤 쌓인 기록뿐 아니라 설정·연결 표시·분야 기억도 백업
+        시점 상태로 돌아갑니다. 키 원문은 자격 증명 관리자에 따로
+        있어 교체로 지워지지 않지만, 연결 표시는 백업 시점 기준이라
+        다시 확인이 필요할 수 있습니다.
         되돌리려면 앱을 모두 종료한 뒤 현재 freeaihub.db와
         freeaihub.db-wal·freeaihub.db-shm을 따로 복사해 보관하고,
         freeaihub.db-wal·freeaihub.db-shm을 지운 다음 백업 파일
-        (freeaihub.db.bak-*)을 freeaihub.db로 교체해야 하며, 그 사이
-        쌓인 기록은 사라집니다. wal/shm을 남긴 채 교체하면 옛 WAL이
+        (freeaihub.db.bak-*)을 freeaihub.db로 교체해야 합니다.
+        wal/shm을 남긴 채 교체하면 옛 WAL이
         교체된 파일에 적용돼 다시 손상될 수 있습니다.</li>
       <li><strong>데이터베이스 손상 시 복원</strong>: ${DB_RESTORE_NOTICE}</li>
       <li>프로그램을 제거해도 데이터 폴더와 자격 증명 관리자의 키는
         자동으로 지워지지 않을 수 있습니다. 완전히 지우려면 제거 뒤
-        데이터 폴더(freeaihub.db와 freeaihub.db.bak-* 백업 포함)와
+        데이터 폴더 전체(freeaihub.db, freeaihub.db-wal,
+        freeaihub.db-shm, freeaihub.db.bak-* 백업,
+        startup-error.log와 startup-error.log.old 포함)와
         Windows 자격 증명 관리자의 FreeAIHub 항목을 직접 삭제하세요.
+        데이터 폴더를 알 수 없었던 경우 임시 폴더의 PickZero 아래에
+        진단 로그가 남을 수 있고, 테마·마지막 화면 같은 표시 상태는
+        앱 웹뷰 저장소에 남을 수 있습니다.
         기록 전부삭제는 백업 파일까지 지우지 않으므로, 백업에 남은
         옛 기록까지 지우려면 백업 파일을 직접 삭제해야 합니다.</li>
     </ul>
@@ -11585,7 +11810,7 @@ async function renderHelp(): Promise<void> {
         항목을 다시 켜 주세요. 값을 바꾸면 그때 저장됩니다.</li>
       <li><strong>③ "시작 초기화에 실패했습니다"</strong>: 화면이 평소와 다르게
         보일 수 있습니다. 프로그램을 다시 시작해 주세요. 계속되면 재설치하고,
-        그래도 같으면 배너의 오류 코드와 함께 신고해 주세요.</li>
+        그래도 같으면 오류 화면의 "진단 정보 복사"로 복사한 정보와 함께 신고해 주세요. 오류 코드는 화면 문구가 아니라 진단 정보에 포함됩니다.</li>
       <li><strong>④ 업체 정보(매니페스트) 경고</strong>: 업체 정보를 읽지 못해
         안전 모드로 동작 중일 수 있고 조건부 업체는 쓸 수 없습니다.
         자세한 복구 방법은 아래 "매니페스트 폴백 안내"를 보세요.</li>
@@ -11692,7 +11917,7 @@ async function renderHelp(): Promise<void> {
         다시 확인할 수 있습니다.</li>
     </ul>
     <h3>오류 코드로 찾기</h3>
-    <p>오류가 나면 화면에 오류 코드와 다음 행동이 함께 표시됩니다.
+    <p>오류가 나면 화면에 오류 내용과 다음 행동이 함께 표시됩니다. 오류 코드는 화면 문구에 표시되지 않고 "진단 정보 복사"에 포함됩니다.
       아래 표는 프로그램이 쓰는 오류 코드 ${ERROR_CODES.length}개 전체와
       코드별 다음 행동입니다. 신고할 때는 오류 화면의 "진단 정보 복사"로
       버전·오류 코드·복사 시각(UTC, 복사 버튼을 누른 클릭 시점이며 오류 발생 시각이 아님)·화면·업체 id만 복사해 주세요.
@@ -12329,6 +12554,14 @@ async function fillMemorySection(): Promise<void> {
     <div class="row u-mt14">
       <button type="button" class="btn btn-danger" id="memory-clear" ${empty ? "disabled" : ""}>분야 기억 전부 지우기</button>
     </div>`;
+  // 삭제 전 신선 조회(SB TN1): 낡은 스냅샷 기준으로 확인·삭제하지
+  // 않습니다. 조회 실패면 삭제하지 않고 새로고침을 안내합니다.
+  const fetchFreshMemory = async (): Promise<MemoryData | null> => {
+    try {
+      const raw = await withTimeout(invoke<unknown>("memory_get"), "분야 기억 조회");
+      return validateMemoryData(raw);
+    } catch { return null; }
+  };
   box.querySelectorAll<HTMLButtonElement>("[data-memory-delete]").forEach((b) => {
     b.onclick = async () => {
       if (memoryBusy) { toast("분야 기억 삭제가 진행 중입니다. 끝난 뒤 다시 시도해 주세요."); return; }
@@ -12338,7 +12571,20 @@ async function fillMemorySection(): Promise<void> {
         toast("삭제할 기록 번호를 확인할 수 없어 중단했습니다. 목록을 새로 불러와 주세요.", undefined, "alert");
         return;
       }
-      const target = data.corrections.find((c) => String(c.id) === b.dataset.memoryDelete);
+      const fresh = await fetchFreshMemory();
+      if (!fresh) {
+        toast("분야 기억을 다시 조회하지 못해 삭제하지 않았습니다. 목록을 새로 불러와 주세요.", undefined, "alert");
+        await fillMemorySection();
+        return;
+      }
+      const target = fresh.corrections.find((c) => String(c.id) === b.dataset.memoryDelete);
+      const shown = data.corrections.find((c) => String(c.id) === b.dataset.memoryDelete);
+      if (!target || (shown && (target.count !== shown.count
+          || target.from_code !== shown.from_code || target.to_code !== shown.to_code))) {
+        toast("교정 기록이 화면 표시 뒤 바뀌어 삭제하지 않았습니다. 최신 목록을 확인해 주세요.", undefined, "alert");
+        await fillMemorySection();
+        return;
+      }
       const ok = await confirmModal("이 교정 기록을 지울까요?",
         target
           ? `교정 기록 1건을 지웁니다: ${fromLabel(target)} → ${toLabel(target)} (${target.count.toLocaleString()}회 교정, ${fmtUpdatedAt(target.updated_at)}). 다른 교정 기록은 그대로입니다. 지우면 쌓인 교정 횟수가 사라져, 같은 교정을 다시 3회 해야 다음부터 자동으로 반영됩니다. ${MEMORY_BACKUP_NOTICE} 되돌릴 수 없습니다.`
@@ -12375,7 +12621,19 @@ async function fillMemorySection(): Promise<void> {
   box.querySelectorAll<HTMLButtonElement>("[data-preference-delete]").forEach((b) => {
     b.onclick = async () => {
       if (memoryBusy) { toast("분야 기억 삭제가 진행 중입니다. 끝난 뒤 다시 시도해 주세요."); return; }
-      const target = data.preferences.find((x) => x.code === b.dataset.preferenceDelete);
+      const fresh = await fetchFreshMemory();
+      if (!fresh) {
+        toast("분야 기억을 다시 조회하지 못해 해제하지 않았습니다. 목록을 새로 불러와 주세요.", undefined, "alert");
+        await fillMemorySection();
+        return;
+      }
+      const target = fresh.preferences.find((x) => x.code === b.dataset.preferenceDelete);
+      const shown = data.preferences.find((x) => x.code === b.dataset.preferenceDelete);
+      if (!target || (shown && target.manual_weight !== shown.manual_weight)) {
+        toast("수동 선호가 화면 표시 뒤 바뀌어 해제하지 않았습니다. 최신 목록을 확인해 주세요.", undefined, "alert");
+        await fillMemorySection();
+        return;
+      }
       const ok = await confirmModal("이 분야의 수동 선호를 해제할까요?",
         target
           // 확인창 실제값(RX UO4): ±10 절단 표시값이 아니라 실제
@@ -12392,8 +12650,8 @@ async function fillMemorySection(): Promise<void> {
         if (!r || !Number.isSafeInteger(r.deleted) || r.deleted < 0
             || !Number.isFinite(r.learned_weight))
           toast("해제 결과를 확인할 수 없어 목록을 새로 불러옵니다.");
-        else toast(r.deleted === 1
-          ? `수동 선호를 해제했습니다.${r.learned_weight !== 0
+        else toast(r.deleted >= 1
+          ? `수동 선호를 해제했습니다${r.deleted > 1 ? ` (중복 행 ${r.deleted}건 정리)` : ""}.${r.learned_weight !== 0
             ? ` 교정 학습 가중치 ${fmtComponentWeight(r.learned_weight)}는 남아 있습니다.`
             : " 남은 가중치는 없습니다."} 마이그레이션 백업(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있습니다.`
           : "해제할 수동 선호가 이미 없었습니다. 목록을 새로 불러옵니다.");
@@ -12416,8 +12674,14 @@ async function fillMemorySection(): Promise<void> {
   const clearBtn = document.getElementById("memory-clear") as HTMLButtonElement | null;
   if (clearBtn) clearBtn.onclick = async () => {
     if (memoryBusy) { toast("분야 기억 삭제가 진행 중입니다. 끝난 뒤 다시 시도해 주세요."); return; }
+    const freshData = await fetchFreshMemory();
+    if (!freshData) {
+      toast("분야 기억을 다시 조회하지 못해 지우지 않았습니다. 목록을 새로 불러와 주세요.", undefined, "alert");
+      await fillMemorySection();
+      return;
+    }
     const ok = await confirmModal("분야 기억을 전부 지울까요?",
-      `교정 기록 ${data.corrections.length}건과 분야 가중치 ${data.preferences.length}건(수동 선호 포함)이 모두 삭제됩니다. ${MEMORY_BACKUP_NOTICE} 되돌릴 수 없습니다.`,
+      `교정 기록 ${freshData.corrections.length}건과 분야 가중치 ${freshData.preferences.length}건(수동 선호 포함)이 모두 삭제됩니다. ${MEMORY_BACKUP_NOTICE} 되돌릴 수 없습니다.`,
       "전부 지우기", "취소", { danger: true, invoker: clearBtn });
     if (!ok || memoryBusy) return;
     memoryBusy = true;
@@ -12428,10 +12692,10 @@ async function fillMemorySection(): Promise<void> {
       if (!r || !Number.isSafeInteger(r.deleted_corrections) || r.deleted_corrections < 0
           || !Number.isSafeInteger(r.deleted_preferences) || r.deleted_preferences < 0)
         toast("삭제 결과를 확인할 수 없어 목록을 새로 불러옵니다.");
-      else toast(r.deleted_corrections === data.corrections.length
-        && r.deleted_preferences === data.preferences.length
+      else toast(r.deleted_corrections === freshData.corrections.length
+        && r.deleted_preferences === freshData.preferences.length
         ? `분야 기억을 전부 지웠습니다(교정 ${r.deleted_corrections}건·가중치 ${r.deleted_preferences}건). 마이그레이션 백업(freeaihub.db.bak-*)에는 삭제 전 내용이 남아 있을 수 있습니다.`
-        : `분야 기억을 지웠지만 건수가 확인한 값과 다릅니다(교정 ${r.deleted_corrections}/${data.corrections.length}건·가중치 ${r.deleted_preferences}/${data.preferences.length}건). 그 사이 기록이 바뀐 것으로 보입니다.`);
+        : `분야 기억을 지웠지만 건수가 확인한 값과 다릅니다(교정 ${r.deleted_corrections}/${freshData.corrections.length}건·가중치 ${r.deleted_preferences}/${freshData.preferences.length}건). 그 사이 기록이 바뀐 것으로 보입니다.`);
       if (currentScreen === "settings") {
         await fillMemorySection();
         restoreFocusIfLost("#memory-clear", "#memory-heading");

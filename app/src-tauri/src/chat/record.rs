@@ -623,6 +623,18 @@ pub(crate) fn record_outcome(
         }
         errors.push("기록 도중 취소가 확인돼 성공으로 처리하지 않았습니다".to_string());
     }
+    // 실패 기록 중 취소(SB): kind가 success가 아니어도 건강전이
+    // 직전에 취소가 도착했으면 쿨다운·비활성 전이를 강행하지
+    // 않는다. 라우팅·history의 failed 기록 자체는 실제 시도
+    // 결과라 그대로 둔다.
+    if !skip_health
+        && params
+            .cancel_token
+            .map(|token| token.is_cancelled())
+            .unwrap_or(false)
+    {
+        skip_health = true;
+    }
     let snapshot_current = if skip_health {
         false
     } else if params.snapshot_verified {

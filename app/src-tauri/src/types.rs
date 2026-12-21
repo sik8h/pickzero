@@ -93,10 +93,10 @@ pub struct ProviderView {
     pub rpd_limit_origin: String,
     /// 매니페스트 격리·폴백 경고(정상 시 null). 한도 화면과 같은 값이라
     /// 폴백 중 카드에서도 폴백 사실과 근거를 알 수 있다(CU2).
-    /// 90일 재확인(stale) 경고는 차단이 아니므로 여기 섞지 않고
+    /// 30일 재확인(stale) 경고는 차단이 아니므로 여기 섞지 않고
     /// manifest_notice로 따로 보낸다(RQ 결함1).
     pub manifest_warning: Option<String>,
-    /// verifiedAt 90일 초과 재확인 고지(차단 아님, 정상 시 null).
+    /// verifiedAt 30일 초과 재확인 고지(차단 아님, 정상 시 null).
     /// manifest_warning(격리·폴백)과 같은 필드면 카드·마법사가
     /// 폴백 차단으로 오표시하므로 분리한다(RQ 결함1).
     pub manifest_notice: Option<String>,
@@ -329,7 +329,7 @@ pub struct QuotaView {
     pub limit_note: Option<String>,
     /// 매니페스트 격리·폴백 경고(정상 시 null).
     pub manifest_warning: Option<String>,
-    /// verifiedAt 90일 초과 재확인 고지(차단 아님, 정상 시 null).
+    /// verifiedAt 30일 초과 재확인 고지(차단 아님, 정상 시 null).
     /// 격리·폴백 경고와 분리해 폴백 오표시를 막는다(RQ 결함1).
     pub manifest_notice: Option<String>,
     /// 어느 항목이든 현재 사용량이 한도의 80% 이상이면 true.

@@ -87,15 +87,13 @@ impl AppState {
         let mut step = step;
         // 비리스 쓰기 게이트(EN2 N1): 닫기 확인·종료 대기에 보이게 한다.
         let _write_gate = self.begin_write_op()?;
-        if done == Some(true) || step.is_some_and(|s| s >= 4) {
-            if !self.has_real_connection()? {
-                if done == Some(true) {
-                    return Err(invalid(
-                        "지금 바로 호출할 수 있는 AI 연결이 확인되지 않아 안내 완료로 저장하지 않았습니다. 꺼짐·차단·쿨다운·한도 소진·조건부 확인 대기 상태만으로는 완료할 수 없으니, 호출 가능한 AI를 연결해 주세요.",
-                    ));
-                }
-                step = Some(3);
+        if (done == Some(true) || step.is_some_and(|s| s >= 4)) && !self.has_real_connection()? {
+            if done == Some(true) {
+                return Err(invalid(
+                    "지금 바로 호출할 수 있는 AI 연결이 확인되지 않아 안내 완료로 저장하지 않았습니다. 꺼짐·차단·쿨다운·한도 소진·조건부 확인 대기 상태만으로는 완료할 수 없으니, 호출 가능한 AI를 연결해 주세요.",
+                ));
             }
+            step = Some(3);
         }
         // provider 생략은 현재 선택 유지, 빈 문자열은 선택 해제다(AM2+BZ2).
         // 조회·병합·저장은 백엔드 패치 한 트랜잭션에서 수행해

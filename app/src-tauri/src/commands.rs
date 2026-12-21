@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use tauri::{Emitter, State};
 
-use crate::error::{internal, ApiResult};
+use crate::error::{internal, invalid, ApiResult};
 use crate::ipc_gate::HeavyGate;
 use crate::service::provider_api::ExpectedKey;
 use crate::service::{AppState, ChatSendResult, RoutePreviewFull, StreamStartResult};
@@ -414,7 +414,12 @@ pub async fn history_clear(
         // 확인값이 없으면 기존 전부삭제 동작을 유지한다.
         match (expected_total, expected_max_id) {
             (Some(total), Some(max_id)) => state.history_clear_expected(confirm, total, max_id),
-            _ => state.history_clear(confirm),
+            (None, None) => state.history_clear(confirm),
+            // 확인값이 하나만 오면 plain 삭제로 강등하지 않는다(SB TO2):
+            // 확인 의도가 있었는데 검증 없이 전부 지우는 우회를 막는다.
+            _ => Err(invalid(
+                "기록 전부삭제 확인값(expected_total·expected_max_id)은 둘 다 보내거나 둘 다 생략해야 합니다. 아무것도 지우지 않았습니다.",
+            )),
         }
     })
     .await

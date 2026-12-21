@@ -52,7 +52,7 @@ error: ort-sys@2.0.0-rc.15: ort-sys failed to download prebuilt binaries from
 - 실측: Rust MSVC exe 전부(hello 포함) `VCRUNTIME140.dll` import. UCRT(api-ms-win-crt-*)는 Windows 10+ 내장이지만 VCRUNTIME140은 아님 → 깨끗한 PC에서는 VC++ 재배포 패키지 또는 앱 폴더 동봉 필요. 이는 08 기준선부터 있던 문제.
 - `onnxruntime.dll` import 실측: `MSVCP140.dll, MSVCP140_1.dll, VCRUNTIME140.dll, VCRUNTIME140_1.dll` + 시스템 DLL(dxgi 등). 즉 ort 동적 방식은 MSVCP140 계열까지 동봉/설치 필요.
 - 앱 exe 쪽은 `RUSTFLAGS="-C target-feature=+crt-static"`로 제거 가능 실측: hello 130048→231936바이트(+101888), import가 KERNEL32·api-ms-win-core-synch·ntdll만 남음. 단 onnxruntime.dll 자체 의존은 그대로라 ort 방식에선 동봉이 어차피 필요. tract/candle/burn + crt-static이면 비시스템 DLL 0개 달성 가능.
-- 동봉할 VC 런타임 DLL 4종의 크기 합계는 미확인(수백KB~1MB급으로 추정되나 실측 안 함). 재배포 조건은 MS 약관상 앱 로컬 동봉 허용 범위를 배포 전 확인 필요.
+- 동봉할 VC 런타임 DLL 4종의 크기 합계는 미확인(수백KB~1MB급으로 추정되나 실측 안 함). 재배포 조건은 MS 약관상 앱 로컬 동봉 허용 범위를 배포 전 확인 필요. (2026-12-19 정정: 공식 vc_redist 동봉 배포도 재배포라 Visual Studio 라이선스 자격이 필요하며 대안이 아니고, 자격 미확인 시 VC 런타임 포함 설치파일 공개 배포는 보류.)
 
 ## 순수 Rust 대안 비교 (실측 반영)
 

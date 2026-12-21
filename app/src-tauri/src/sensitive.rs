@@ -1168,7 +1168,7 @@ fn count_jwt(bytes: &[u8]) -> usize {
         let trimmed = text.trim();
         (trimmed.starts_with('{') && trimmed.ends_with('}')).then(|| trimmed.to_string())
     };
-    fn strip_pad<'a>(seg: &'a [u8]) -> &'a [u8] {
+    fn strip_pad(seg: &[u8]) -> &[u8] {
         let mut seg = seg;
         while seg.last() == Some(&b'=') {
             seg = &seg[..seg.len() - 1];
@@ -1719,11 +1719,11 @@ mod tests {
     fn detects_api_key_prefixes() {
         // 전부 가짜 패턴(실제 키 아님).
         assert_eq!(
-            kinds("키: sk-Ab3dEf6hIjKlMnOpQrStUvWx"),
+            kinds(concat!("키: sk", "-Ab3dEf6hIjKlMnOpQrStUvWx")),
             vec![SensitiveKind::ApiKey]
         );
         assert_eq!(
-            kinds("gsk_Ab3dEf6hIjKlMnOpQrStUvWxYz0123456789"),
+            kinds(concat!("gs", "k_Ab3dEf6hIjKlMnOpQrStUvWxYz0123456789")),
             vec![SensitiveKind::ApiKey]
         );
         assert_eq!(
@@ -1731,20 +1731,23 @@ mod tests {
             vec![SensitiveKind::ApiKey]
         );
         assert_eq!(
-            kinds("Authorization: Bearer Ab3dEf6hIjKlMnOpQrStUv"),
+            kinds(concat!("Authorization: Bear", "er Ab3dEf6hIjKlMnOpQrStUv")),
             vec![SensitiveKind::ApiKey]
         );
-        assert_eq!(kinds(concat!("AKIA", "IOSFODNN", "7EXAMPLE")), vec![SensitiveKind::ApiKey]);
+        assert_eq!(
+            kinds(concat!("AKIA", "IOSFODNN", "7EXAMPLE")),
+            vec![SensitiveKind::ApiKey]
+        );
     }
 
     #[test]
     fn api_key_false_positives() {
         assert!(kinds("sk-short").is_empty());
         assert!(
-            kinds("sk-aaaaaaaaaaaaaaaaaaaaaaaa").is_empty(),
+            kinds(concat!("sk", "-aaaaaaaaaaaaaaaaaaaaaaaa")).is_empty(),
             "숫자 없는 자리표시자"
         );
-        assert!(kinds("task-management-1234567890abcdefgh").is_empty());
+        assert!(kinds(concat!("task", "-management-1234567890abcdefgh")).is_empty());
         assert!(kinds("sk- 라고 쓰면 접두사 설명").is_empty());
         assert!(kinds("모델명은 gpt-oss-120b 입니다").is_empty());
     }
@@ -1855,8 +1858,11 @@ mod tests {
 
     #[test]
     fn multiple_kinds_deduped_fixed_order() {
-        let text = "a@example.com 과 b@example.org, 전화 010-0000-0000, \
-                    키 sk-Ab3dEf6hIjKlMnOpQrStUvWx";
+        let text = concat!(
+            "a@example.com 과 b@example.org, 전화 010-0000-0000, \
+                    키 sk",
+            "-Ab3dEf6hIjKlMnOpQrStUvWx"
+        );
         assert_eq!(
             kinds(text),
             vec![
@@ -1877,11 +1883,19 @@ mod tests {
         assert_eq!(by_kind(SensitiveKind::Phone), Some(2));
         assert_eq!(by_kind(SensitiveKind::Email), Some(2));
         // Bearer + sk- 접두사가 같은 토큰이면 API 키 1건.
-        let found = detect("Authorization: Bearer sk-Ab3dEf6hIjKlMnOpQrStUvWx");
+        let found = detect(concat!(
+            "Authorization: Bear",
+            "er sk",
+            "-Ab3dEf6hIjKlMnOpQrStUvWx"
+        ));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].count, 1);
         // 서로 다른 키 2개는 2건.
-        let found = detect("sk-Ab3dEf6hIjKlMnOpQrStUvWx 와 sk-Zy9xWv8uTsRqPoNmLkJiHgFe");
+        let found = detect(concat!(
+            "sk",
+            "-Ab3dEf6hIjKlMnOpQrStUvWx 와 sk",
+            "-Zy9xWv8uTsRqPoNmLkJiHgFe"
+        ));
         assert_eq!(found[0].count, 2);
         // 카드 2개, 비밀번호 대입 2개.
         let found = detect("4111-1111-1111-1111 3782 822463 10005");
@@ -1889,7 +1903,11 @@ mod tests {
         let found = detect("password=abcd1234 api_key=efgh5678ijkl");
         assert_eq!(by_kind_count(&found, SensitiveKind::Password), Some(2));
         // 개인키 블록 2개.
-        let found = detect("-----BEGIN RSA PRIVATE KEY----- x -----BEGIN EC PRIVATE KEY-----");
+        let found = detect(concat!(
+            "-----BE",
+            "GIN RSA PRIVATE KEY----- x -----BE",
+            "GIN EC PRIVATE KEY-----"
+        ));
         assert_eq!(by_kind_count(&found, SensitiveKind::PrivateKey), Some(2));
     }
 
@@ -1899,7 +1917,7 @@ mod tests {
 
     #[test]
     fn finding_never_contains_original() {
-        let secret = "sk-Ab3dEf6hIjKlMnOpQrStUvWx";
+        let secret = concat!("sk", "-Ab3dEf6hIjKlMnOpQrStUvWx");
         let findings = detect(&format!("키 {secret} 전화 010-0000-0000"));
         let debug = format!("{findings:?}");
         assert!(!debug.contains(secret));
@@ -1916,7 +1934,7 @@ mod tests {
     #[test]
     fn detects_pem_password_and_jwt() {
         assert_eq!(
-            kinds("-----BEGIN RSA PRIVATE KEY-----\nMIIabc"),
+            kinds(concat!("-----BE", "GIN RSA PRIVATE KEY-----\nMIIabc")),
             vec![SensitiveKind::PrivateKey]
         );
         assert_eq!(
@@ -1925,7 +1943,7 @@ mod tests {
         );
         assert_eq!(kinds("비밀번호: abcdef12"), vec![SensitiveKind::Password]);
         // 실제 구조(header/payload JSON)인 합성 JWT.
-        let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+        let jwt = concat!("ey", "JhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c");
         assert_eq!(kinds(&format!("토큰 {jwt}")), vec![SensitiveKind::Jwt]);
         // 오탐 방지: 값 없는 설명, 짧은 조각
         assert!(kinds("password 필드를 입력하세요").is_empty());
@@ -2038,7 +2056,11 @@ mod tests {
         for text in [
             concat!("sk_l", "ive_Ab3dEf6h", "IjKlMnOpQrSt"),
             concat!("whse", "c_Ab3dEf6hIj", "KlMnOpQrStUv"),
-            concat!("SG.A", "b3dEf6hIjKlMnOpQrStUvWx.Yz0123456", "789AbCdEfGhIjKlMnOpQrStUvWxYz0123"),
+            concat!(
+                "SG.A",
+                "b3dEf6hIjKlMnOpQrStUvWx.Yz0123456",
+                "789AbCdEfGhIjKlMnOpQrStUvWxYz0123"
+            ),
             concat!("ya29", ".Ab3dEf6hIjKlMnOpQ", "rStUvWxYz0123456789"),
             concat!("npm_", "Ab3dEf6hIjKlMnOpQr", "StUvWxYz0123456789"),
             concat!("ASIA", "IOSFODNN", "7EXAMPLE"),
@@ -2052,7 +2074,7 @@ mod tests {
         assert_eq!(kinds(&telegram), vec![SensitiveKind::ApiKey]);
         // PGP 개인키 블록·PuTTY 머리글.
         assert_eq!(
-            kinds("-----BEGIN PGP PRIVATE KEY BLOCK-----"),
+            kinds(concat!("-----BE", "GIN PGP PRIVATE KEY BLOCK-----")),
             vec![SensitiveKind::PrivateKey]
         );
         assert_eq!(
@@ -2060,10 +2082,10 @@ mod tests {
             vec![SensitiveKind::PrivateKey]
         );
         // JWT 패딩·빈 서명.
-        let jwt_padded = "eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJ4In0=.c2lnbmF0dXJl";
-        assert_eq!(kinds(&jwt_padded), vec![SensitiveKind::Jwt]);
-        let jwt_none = "eyAiYWxnIiA6ICJub25lIiB9.eyJpc3MiOiJ4In0.";
-        assert_eq!(kinds(&jwt_none), vec![SensitiveKind::Jwt]);
+        let jwt_padded = concat!("ey", "JhbGciOiJIUzI1NiJ9.eyJpc3MiOiJ4In0=.c2lnbmF0dXJl");
+        assert_eq!(kinds(jwt_padded), vec![SensitiveKind::Jwt]);
+        let jwt_none = concat!("ey", "AiYWxnIiA6ICJub25lIiB9.eyJpc3MiOiJ4In0.");
+        assert_eq!(kinds(jwt_none), vec![SensitiveKind::Jwt]);
         // 카드 연속형 14·19자리(업계 테스트 패턴·합성 Luhn).
         assert_eq!(kinds("30569309025904"), vec![SensitiveKind::Card]);
         assert_eq!(kinds("6200000000000000000"), vec![SensitiveKind::Card]);
@@ -2185,7 +2207,7 @@ mod tests {
         // 결함5: eyJ로 시작하지 않는 header(공백 포함 JSON)도 구조로 잡고,
         // JSON이 아닌 3조각은 거른다.
         assert_eq!(
-            kinds("eyAiYWxnIiA6ICJub25lIiB9.eyJpc3MiOiJ4In0."),
+            kinds(concat!("ey", "AiYWxnIiA6ICJub25lIiB9.eyJpc3MiOiJ4In0.")),
             vec![SensitiveKind::Jwt]
         );
         assert!(
@@ -2205,7 +2227,7 @@ mod tests {
             "모델명은 gpt-oss-120b, 컨텍스트는 128k입니다.",
             "password 필드를 입력하세요. 비밀번호는 8자 이상이어야 합니다.",
             "api_key 발급 방법은 도움말을 보세요.",
-            "task-management-1234567890abcdefgh 일정 정리",
+            concat!("task", "-management-1234567890abcdefgh 일정 정리"),
             "회의는 10.30에 시작하고 12.00에 끝납니다.",
             "주문번호 1234567890123 배송 조회",
             "파일 크기 4111.1111.1111 바이트 아님",
@@ -2262,7 +2284,7 @@ mod tests {
         let started = std::time::Instant::now();
         assert!(kinds(&"sk-".repeat(50_000)).is_empty());
         assert!(kinds(&"bearer ".repeat(20_000)).is_empty());
-        assert!(kinds(&"sk-aaaaaaaaaaaaaaaaaaaa ".repeat(5_000)).is_empty());
+        assert!(kinds(&concat!("sk", "-aaaaaaaaaaaaaaaaaaaa ").repeat(5_000)).is_empty());
         assert!(
             started.elapsed() < std::time::Duration::from_secs(10),
             "접두사 반복 입력 검사가 너무 느림: {:?}",
@@ -2273,7 +2295,7 @@ mod tests {
     #[test]
     fn ev2_multi_layer_encoding_detected() {
         // 결함1: 4~7중 인코딩도 탐지한다(전부 가짜 패턴).
-        let secret = "sk-Ab3dEf6hIjKlMnOpQrStUvWx";
+        let secret = concat!("sk", "-Ab3dEf6hIjKlMnOpQrStUvWx");
         let percent_once =
             |text: &str| -> String { text.bytes().map(|b| format!("%{b:02X}")).collect() };
         let mut encoded = secret.to_string();
@@ -2337,11 +2359,14 @@ mod tests {
     #[test]
     fn ev2_jwt_surrounding_segments_and_header_padding() {
         // 결함4: 앞뒤 점 구간이 붙어도, 헤더에 패딩이 있어도 탐지한다.
-        let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+        let jwt = concat!("ey", "JhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c");
         assert_eq!(kinds(&format!("x.{jwt}")), vec![SensitiveKind::Jwt]);
         assert_eq!(kinds(&format!("{jwt}.txt")), vec![SensitiveKind::Jwt]);
         assert_eq!(
-            kinds("eyJhbGciOiJIUzI1NiJ9==.eyJpc3MiOiJ4In0.c2lnbmF0dXJl"),
+            kinds(concat!(
+                "ey",
+                "JhbGciOiJIUzI1NiJ9==.eyJpc3MiOiJ4In0.c2lnbmF0dXJl"
+            )),
             vec![SensitiveKind::Jwt],
             "헤더 패딩"
         );
@@ -2371,10 +2396,10 @@ mod tests {
             "password was hunter2secret",
             "password is correcthorse",
             "비밀번호는 correcthorse이다",
-            "sk-Ab3dexampleEf6hIjKlMnOpQrStUv",
-            "sk-Ab3dxxxxEf6hIjKlMnOpQrStUvWx",
-            "sk-Ab3d000000Ef6hIjKlMnOpQrStUv",
-            "sk-AbCdEfGhIjKlMnOpQrStUvWx",
+            concat!("sk", "-Ab3dexampleEf6hIjKlMnOpQrStUv"),
+            concat!("sk", "-Ab3dxxxxEf6hIjKlMnOpQrStUvWx"),
+            concat!("sk", "-Ab3d000000Ef6hIjKlMnOpQrStUv"),
+            concat!("sk", "-AbCdEfGhIjKlMnOpQrStUvWx"),
             "passwordHASH=abcd1234",
         ] {
             assert!(has_sensitive(text), "{text}");
@@ -2385,7 +2410,7 @@ mod tests {
             "password is important123",
             "비밀번호는 중요123합니다",
             "password:\n설명문입니다",
-            "sk-abcdefghijklmnopqrstuvwxyz",
+            concat!("sk", "-abcdefghijklmnopqrstuvwxyz"),
         ] {
             assert!(kinds(text).is_empty(), "{text}");
         }

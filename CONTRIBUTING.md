@@ -24,7 +24,7 @@ Windows에서 앱을 빌드·실행할 때 추가로 필요한 것:
 
 - **MSVC 빌드 도구**: Windows 네이티브 빌드에 필요합니다([Tauri 2 사전 요구사항](https://v2.tauri.app/start/prerequisites/)). Linux에서는 Rust 코어 시험만 되고 Windows 셸·NSIS 설치파일은 만들 수 없습니다(교차빌드는 [`app/README.md`](app/README.md) 참조).
 - **WebView2 런타임**: 앱 실행에 필요합니다. 설치파일에는 WebView2 부트스트랩이 동봉돼 있어(`app/src-tauri/tauri.conf.json`의 `embedBootstrapper`), 런타임이 없는 PC에서는 설치 중 다운로드에 인터넷 연결이 필요합니다(완전 오프라인 설치가 아닙니다).
-- **VC++ 런타임 DLL 10종**: onnxruntime 의존성으로 설치파일에 동봉되며, 시스템에 별도로 설치하는 것이 아니라 아래 자산 확보 스크립트(`--with-vc`)로 공식 패키지에서 받아 동봉합니다. 빌드용 MSVC 도구와는 별개입니다.
+- **VC++ 런타임 DLL 10종**: onnxruntime 의존성으로 설치파일에 동봉되며, 시스템에 별도로 설치하는 것이 아니라 아래 자산 확보 스크립트(`--with-vc`)로 공식 패키지에서 받아 동봉합니다. 빌드용 MSVC 도구와는 별개입니다. 공식 `vc_redist` 동봉 배포도 재배포라 Visual Studio 라이선스 자격이 필요하며 대안이 아닙니다. 자격 보유는 미확인이라 확인 전까지 VC 런타임 포함 설치파일의 공개 배포는 보류합니다(상세는 `THIRD_PARTY_NOTICES.md` 3절).
 - tauri-cli가 없으면 한 번 설치합니다: `cargo install tauri-cli --locked --version "=2.13.1"`
 
 ```bash

@@ -139,6 +139,7 @@ impl Drop for StartupLogGuard {
     }
 }
 
+#[cfg(any(windows, test))]
 fn startup_log_reentry_error() -> std::io::Error {
     std::io::Error::new(
         std::io::ErrorKind::WouldBlock,
@@ -228,6 +229,7 @@ fn write_startup_log_line(
     Ok(())
 }
 
+#[cfg(any(windows, test))]
 fn append_startup_log(dir: &std::path::Path, message: &str) -> std::io::Result<std::path::PathBuf> {
     let Some(_reentry) = enter_startup_log() else {
         return Err(startup_log_reentry_error());
@@ -241,6 +243,7 @@ fn append_startup_log(dir: &std::path::Path, message: &str) -> std::io::Result<s
 /// 채 패닉했거나 이 스레드가 기록 중 패닉한 경우, 잠금을
 /// 기다리면 교착하므로 try_lock으로 시도하고 실패하면 회전을
 /// 건너뛴 덧붙이기 폴백으로 한 줄만 남긴다.
+#[cfg(any(windows, test))]
 fn append_startup_log_nonblocking(
     dir: &std::path::Path,
     message: &str,
@@ -354,6 +357,7 @@ fn fallback_log_dir() -> std::path::PathBuf {
 /// 데이터 폴더가 읽기 전용·링크 오염 등으로 막혀 있어도 시작
 /// 실패 원인이 어딘가에는 남아야 한다. nonblocking이면 패닉
 /// 훅용 비차단 기록을 쓴다.
+#[cfg(any(windows, test))]
 fn append_startup_log_with_fallback(
     dir: Option<&std::path::Path>,
     fallback: &std::path::Path,
@@ -789,13 +793,10 @@ fn merge_window_geometry(
     let prev = prev.filter(|geo| geometry_plausible(*geo));
     let current = current.filter(|geo| geometry_plausible(*geo));
     if maximized {
-        match prev.or(current) {
-            Some(geo) => Some(WindowGeometry {
-                maximized: true,
-                ..geo
-            }),
-            None => None,
-        }
+        prev.or(current).map(|geo| WindowGeometry {
+            maximized: true,
+            ..geo
+        })
     } else {
         current.map(|geo| WindowGeometry {
             maximized: false,
@@ -1607,11 +1608,14 @@ mod startup_error_tests {
         let dir = temp_dir("startup-mask");
         let log = append_startup_log(
             &dir,
-            "실패 api_key=sk-1234567890abcdef 연락처 test@example.com",
+            concat!(
+                "실패 api_key=sk",
+                "-1234567890abcdef 연락처 test@example.com"
+            ),
         )
         .unwrap();
         let text = std::fs::read_to_string(&log).unwrap();
-        assert!(!text.contains("sk-1234567890abcdef"), "{text}");
+        assert!(!text.contains(concat!("sk", "-1234567890abcdef")), "{text}");
         assert!(!text.contains("test@example.com"), "{text}");
 
         // 상한을 넘긴 로그는 .old로 회전하고 새 파일에 쓴다.

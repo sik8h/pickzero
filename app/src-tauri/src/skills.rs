@@ -687,8 +687,7 @@ pub fn list_skills(root: &str) -> ApiResult<SkillListResult> {
         // 상한을 넘는 항목이 하나라도 있으면 truncated로 알린 뒤 멈춘다.
         // (읽기 오류 항목도 살펴본 것으로 세어 작업량을 유계로 둔다.)
         let mut paths: Vec<PathBuf> = Vec::new();
-        let mut entries_in_dir = 0usize;
-        for entry in entries {
+        for (entries_in_dir, entry) in entries.enumerate() {
             if entries_in_dir >= MAX_ENTRIES_PER_DIR || entries_scanned >= MAX_ENTRIES_SCANNED {
                 truncated = true;
                 if entries_scanned >= MAX_ENTRIES_SCANNED {
@@ -696,7 +695,6 @@ pub fn list_skills(root: &str) -> ApiResult<SkillListResult> {
                 }
                 break;
             }
-            entries_in_dir += 1;
             entries_scanned += 1;
             match entry {
                 Ok(entry) => paths.push(entry.path()),

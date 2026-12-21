@@ -1996,7 +1996,7 @@ impl Db {
                             // 유지 행 필드가 비어 있으면 그다음 최신
                             // 행의 값을 살린다.
                             let mut sorted: Vec<&(i64, Vec<Value>)> = group.iter().collect();
-                            sorted.sort_by(|a, b| rank(b).cmp(&rank(a)));
+                            sorted.sort_by_key(|a| std::cmp::Reverse(rank(a)));
                             let mut assignments: Vec<String> =
                                 vec!["config_generation=?1".to_string()];
                             let mut binds: Vec<Value> = vec![Value::Integer(generation)];
@@ -2161,7 +2161,7 @@ impl Db {
                         Some(candidate) => candidate,
                         None => {
                             let candidate = gap_cursor;
-                            gap_cursor = gap_cursor.checked_add(1).unwrap_or(i64::MAX);
+                            gap_cursor = gap_cursor.saturating_add(1);
                             candidate
                         }
                     };

@@ -1,6 +1,6 @@
 [package]
 name = "pickzero"
-version = "0.6.6"
+version = "0.6.7"
 edition = "2021"
 # rust-toolchain.toml 고정 버전(1.100.1)과 맞춤. 올릴 때 함께 올릴 것.
 rust-version = "1.100"

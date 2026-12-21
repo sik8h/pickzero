@@ -32,12 +32,12 @@ use crate::types::*;
 
 /// 번들 매니페스트 로드 결과. manifests는 격리 업체를 뺀 정상 업체만
 /// 담고, warning은 앱 전체 배너(app_info), provider_warnings는 업체별
-/// 배너(격리·90일 재확인)다.
+/// 배너(격리·30일 재확인)다.
 pub struct ManifestLoad {
     pub manifests: Vec<serde_json::Value>,
     pub warning: Option<String>,
     pub provider_warnings: HashMap<String, String>,
-    /// verifiedAt 90일 재확인 고지(차단 아님). 격리 경고와 같은
+    /// verifiedAt 30일 재확인 고지(차단 아님). 격리 경고와 같은
     /// 필드에 섞으면 카드·마법사가 폴백 차단으로 오표시하므로
     /// manifest_notice로 분리한다(RQ 결함1).
     pub provider_notices: HashMap<String, String>,
@@ -48,7 +48,7 @@ pub struct ManifestLoad {
 /// 번들 매니페스트(include_str! 내장)를 업체별로 파싱·검증하고 코드표와
 /// 대조한다(DK2 결함4·5). 실패한 업체만 격리해 목록에서 빼고 나머지
 /// 업체는 정상 동작한다. providers::fallback_warning(업체 표 도출
-/// 경고)을 manifest_warning 배너로 연결하고, verifiedAt 90일 초과
+/// 경고)을 manifest_warning 배너로 연결하고, verifiedAt 30일 초과
 /// 재확인 경고도 진단 로그만이 아니라 배너로 화면까지 보낸다.
 /// 격리 업체의 한도·경고·초기화 표기는 코드 폴백표로 유지한다.
 pub fn load_manifests() -> ManifestLoad {
@@ -138,10 +138,10 @@ pub fn load_manifests() -> ManifestLoad {
             ),
         );
     }
-    // verifiedAt 90일 초과 재확인 경고(DK2 결함5): 차단하지 않되
+    // verifiedAt 30일 초과 재확인 경고(DK2 결함5): 차단하지 않되
     // 배너로 화면까지 도달하게 한다. 격리 경고(provider_warnings)와
     // 섞지 않고 고지(provider_notices)로 분리한다(RQ 결함1: 같은
-    // 필드면 90일 경과 시점부터 전 업체가 폴백 차단으로 오표시됨).
+    // 필드면 30일 경과 시점부터 전 업체가 폴백 차단으로 오표시됨).
     let mut provider_notices: HashMap<String, String> = HashMap::new();
     let stale = manifest::bundled_verified_at_warnings();
     for warning in &stale {
@@ -152,7 +152,7 @@ pub fn load_manifests() -> ManifestLoad {
                 .is_some_and(|rest| rest.starts_with(": "))
         }) {
             let banner = format!(
-                "공식 한도·모델 확인일이 90일을 넘었습니다. 차단하지는 않지만 한도·모델·과금 조건이 바뀌었을 수 있으니, 결제수단이 등록된 계정은 자동 과금 위험을 포함해 업체 공식 안내를 다시 확인해 주세요. ({warning})"
+                "공식 한도·모델 확인일이 30일을 넘었습니다. 차단하지는 않지만 한도·모델·과금 조건이 바뀌었을 수 있으니, 결제수단이 등록된 계정은 자동 과금 위험을 포함해 업체 공식 안내를 다시 확인해 주세요. ({warning})"
             );
             provider_notices
                 .entry(id.to_string())
@@ -164,7 +164,7 @@ pub fn load_manifests() -> ManifestLoad {
         }
     }
     // 앱 전체 배너: 업체 표 도출 경고(fallback_warning 호출처 연결)와
-    // 전역 대조 오류, 90일 재확인 요약을 합친다.
+    // 전역 대조 오류, 30일 재확인 요약을 합친다.
     let mut parts: Vec<String> = Vec::new();
     if let Some(warning) = providers::fallback_warning() {
         parts.push(warning.to_string());
@@ -208,7 +208,7 @@ pub fn load_manifests() -> ManifestLoad {
     }
     if !stale.is_empty() {
         parts.push(format!(
-            "공식 한도·모델 확인일이 90일을 넘은 업체가 있습니다. 차단하지는 않지만 한도·모델·과금 조건이 바뀌었을 수 있으니 업체 공식 안내를 다시 확인해 주세요. ({})",
+            "공식 한도·모델 확인일이 30일을 넘은 업체가 있습니다. 차단하지는 않지만 한도·모델·과금 조건이 바뀌었을 수 있으니 업체 공식 안내를 다시 확인해 주세요. ({})",
             stale.join("; ")
         ));
     }
@@ -634,7 +634,7 @@ pub struct AppState {
     manifest_warning: Option<String>,
     /// 업체별 매니페스트 배너(격리·폴백). 행 표시용이다.
     manifest_provider_warnings: Arc<HashMap<String, String>>,
-    /// 업체별 90일 재확인 고지(차단 아님). 격리 배너와 분리한다.
+    /// 업체별 30일 재확인 고지(차단 아님). 격리 배너와 분리한다.
     manifest_provider_notices: Arc<HashMap<String, String>>,
     /// manifest_warning을 전 업체 행에 적용할지(전역 실패·시험 폴백).
     manifest_warning_applies_to_all: bool,
@@ -776,7 +776,7 @@ impl AppState {
     /// 이 업체가 매니페스트 폴백·격리 상태인지(EO2 결함2·3).
     /// def.isolated(분석 격리)거나 정상 업체 목록에 없으면 참이다.
     /// cross 대조 전용 오류로 목록에서 빠진 업체도 여기서 격리로
-    /// 전파되며, conditional 여부와 무관하다. 90일 재확인 경고만
+    /// 전파되며, conditional 여부와 무관하다. 30일 재확인 경고만
     /// 있는 업체는 목록에 남아 있어 차단으로 번지지 않는다.
     fn manifest_fallback_for(&self, def: &ProviderDef) -> bool {
         def.isolated || self.manifest_for(def).is_none()
@@ -784,7 +784,7 @@ impl AppState {
 
     /// 업체 행에 실을 매니페스트 배너. 업체별 격리 경고가
     /// 우선하고, 전역 실패일 때만 전체 경고를 전 행에 적용한다.
-    /// 90일 재확인 고지는 여기 섞지 않는다(RQ 결함1).
+    /// 30일 재확인 고지는 여기 섞지 않는다(RQ 결함1).
     pub fn manifest_warning_for(&self, provider_id: &str) -> Option<String> {
         if let Some(warning) = self.manifest_provider_warnings.get(provider_id) {
             return Some(warning.clone());
@@ -795,7 +795,7 @@ impl AppState {
         None
     }
 
-    /// 업체 행에 실을 90일 재확인 고지(차단 아님, RQ 결함1).
+    /// 업체 행에 실을 30일 재확인 고지(차단 아님, RQ 결함1).
     pub fn manifest_notice_for(&self, provider_id: &str) -> Option<String> {
         self.manifest_provider_notices.get(provider_id).cloned()
     }
@@ -1148,7 +1148,7 @@ impl AppState {
         // 원래 상한까지 기록 마감을 기다린다.
         let mut write_grace_deadline: Option<Instant> = None;
         while self.inflight_count() > 0 {
-            if self.cancels.len() == 0 {
+            if self.cancels.is_empty() {
                 let grace = *write_grace_deadline
                     .get_or_insert_with(|| Instant::now() + std::time::Duration::from_secs(2));
                 if grace < deadline {

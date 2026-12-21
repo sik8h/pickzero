@@ -80,7 +80,8 @@ PickZero 是一款 Windows 桌面应用（Tauri 2 + TypeScript + Rust），把�
 
 ## 下载与安装现状
 
-- **目前没有下载渠道。** 本仓库尚无 GitHub Release。当前源码版本为 **0.6.6**，Windows x64 的 NSIS 安装包（`PickZero_0.6.6_x64-setup.exe`）虽已构建，但在 Release 发布前没有可下载的渠道。旧名 FreeAIHub 的 0.6.3 及更早版本安装包也从未通过 Release 公开，无法从本仓库获取。在 Release 公开之前，需要按下面的步骤自行构建。
+- **目前没有下载渠道。** 本仓库尚无 GitHub Release。当前源码版本为 **0.6.7**，Windows x64 的 NSIS 安装包（`PickZero_0.6.6_x64-setup.exe`）虽已构建，但在 Release 发布前没有可下载的渠道。旧名 FreeAIHub 的 0.6.3 及更早版本安装包也从未通过 Release 公开，无法从本仓库获取。在 Release 公开之前，需要按下面的步骤自行构建。
+- **0.6.7 变更**：服务商免费限额信息的确认日期超过30天时按过期提示，并新增2种离线检查工具（清单新鲜度检查·清单变更比较）。比较工具可检测允许模型·屏蔽模式·默认模型·服务商地址的变更。由于VC运行时再分发资格尚未确认，含VC的安装包公开分发处于保留状态，尚无GitHub Release。
 - **0.6.6 变更**：修复草稿复活、分类/界面切换竞态、历史导出范围等界面缺陷，新增主页·比较·流式回答 Markdown 保存、比较草稿保留·字数警告·Ctrl+Enter。未保存设置不能测试服务商，限额合计排除已关闭·冷却·条件性服务商，并反映发送中密钥·地址竞态拦截、回答·会话上限、模拟模式残留防止，以及 SSE·原型·敏感信息·技能·MCP·记忆缺陷修复。应用权限缩小到命令 34 个＋事件 2 种＝共 36 个，明确启动失败显示、强制颜色等无障碍、安装向导语言（韩语·英语）和 WebView2 引导程序随附（没有运行时的 PC 在安装中下载需要互联网，并非完全离线）。
 - **0.6.5 变更**：分类与路由预览也采用与发送相同的 100,000 字问题上限，并使附件正文无法伪造附件分隔符。首页问题草稿在切换画面后仍保留，但仅限本次运行期间（不保存到磁盘）；历史记录画面新增搜索和 Markdown 导出（仅生成本地文件）。
 - 安装包**未签名**，Windows SmartScreen 可能弹出警告。目前没有自动更新。
@@ -169,4 +170,4 @@ design/         设计文档与当前结构概要（韩文）
 
 本项目自有代码以 [MIT 许可证](LICENSE) 发布。
 
-随附和使用的第三方组件遵循各自的许可证：嵌入模型与 tokenizer 为 Apache-2.0，onnxruntime 为 MIT，完整声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。安装目录的 `licenses/` 内附带 6 种声明文件（`THIRD_PARTY_NOTICES.md`、`LICENSE-MIT.txt`、`MODEL_NOTICE.md`、`Apache-2.0.txt`、`GRANITE_MODEL_LICENSE.txt`、`ONNX_RUNTIME_MIT_LICENSE.txt`），模型来源与哈希也可在 [`app/src-tauri/licenses/MODEL_NOTICE.md`](app/src-tauri/licenses/MODEL_NOTICE.md) 中查看。各 AI 服务商的服务使用遵循其各自条款。
+随附和使用的第三方组件遵循各自的许可证：嵌入模型与 tokenizer 为 Apache-2.0，onnxruntime 为 MIT，完整声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。安装目录的 `licenses/` 内附带 6 种声明文件（`THIRD_PARTY_NOTICES.md`、`LICENSE-MIT.txt`、`MODEL_NOTICE.md`、`Apache-2.0.txt`、`GRANITE_MODEL_LICENSE.txt`、`ONNX_RUNTIME_MIT_LICENSE.txt`），模型来源与哈希也可在 [`app/src-tauri/licenses/MODEL_NOTICE.md`](app/src-tauri/licenses/MODEL_NOTICE.md) 中查看。各 AI 服务商的服务使用遵循其各自条款。VC++ 运行时 DLL 10 种不是开源软件，适用 Microsoft 的再分发条件。随附官方 `vc_redist` 进行分发同样属于再分发，需要相同的 Visual Studio 许可证资格，并不是替代资格确认的方案。分发主体的资格持有情况尚未确认，也不主张已持有；在确认之前，包含 VC 运行时的安装包的公开发布保持暂缓。

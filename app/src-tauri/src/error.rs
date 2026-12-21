@@ -71,7 +71,7 @@ pub const MAX_ERROR_MESSAGE_CHARS: usize = 500;
 /// - 알려진 키 접두사(sk-/AIza/ghp_/xox*-/hf_/xai-/pplx-/nvapi- 등)와
 ///   부분 마스킹 토큰(sk-...abcd, ****1234), JWT, 긴 16진수·UUID
 /// - 이메일, URL 사용자정보·쿼리·프래그먼트, account/org/project/user id 값
-/// 모델명·업체명·일반 한국어 문구는 건드리지 않는다(토큰 단위 판정).
+///   모델명·업체명·일반 한국어 문구는 건드리지 않는다(토큰 단위 판정).
 pub fn redact_sensitive(text: &str, api_key: Option<&str>) -> String {
     // 서식 문자(제로폭·양방향 제어 등)를 패턴 검사보다 먼저 지운다(BD2).
     // 뒤에 지우면 `sk-<제로폭>abcd`처럼 토큰이 쪼개져 패턴을 피한 뒤
@@ -1544,11 +1544,17 @@ mod tests {
     fn redaction_removes_keys_email_account_and_url_query() {
         // 현재 키 정확 일치가 아니어도 패턴·라벨로 지운다(AD2).
         let cases = [
-            ("bad key sk-otherprovider123456", "sk-otherprovider123456"),
+            (
+                concat!("bad key sk", "-otherprovider123456"),
+                concat!("sk", "-otherprovider123456"),
+            ),
             ("partial sk-...wxyz1234", "wxyz1234"),
             ("masked ****1234abcd", "1234abcd"),
-            ("AIzaSyD1234567890abcdefghij", "AIzaSyD"),
-            ("Authorization: Bearer abcdef123456", "abcdef123456"),
+            (concat!("AI", "zaSyD1234567890abcdefghij"), "AIzaSyD"),
+            (
+                concat!("Authorization: Bear", "er abcdef123456"),
+                "abcdef123456",
+            ),
             ("api_key=zzz999888777", "zzz999888777"),
             ("user@example.com 계정", "user@example.com"),
             (
@@ -1562,19 +1568,23 @@ mod tests {
             ),
             ("https://user:pass1234@api.example.com/v1", "pass1234"),
             (
-                "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signaturepart",
+                concat!(
+                    "token ey",
+                    "JhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signaturepart"
+                ),
                 "eyJhbGciOiJIUzI1NiJ9",
             ),
         ];
         for (input, secret) in cases {
-            let out = redact_sensitive(input, Some("sk-currentkey000000"));
+            let out = redact_sensitive(input, Some(concat!("sk", "-currentkey000000")));
             assert!(!out.contains(secret), "{input} -> {out}");
         }
         // 현재 키 정확 일치도 지운다.
-        assert!(
-            !redact_sensitive("k sk-currentkey000000", Some("sk-currentkey000000"))
-                .contains("sk-currentkey000000")
-        );
+        assert!(!redact_sensitive(
+            concat!("k sk", "-currentkey000000"),
+            Some(concat!("sk", "-currentkey000000"))
+        )
+        .contains(concat!("sk", "-currentkey000000")));
         // 일반 문구·모델명은 건드리지 않는다.
         let plain = "Groq 오류 429: openai/gpt-oss-120b 한도 초과, token 사용량을 확인하세요.";
         assert_eq!(redact_sensitive(plain, None), plain);
@@ -1612,10 +1622,11 @@ mod tests {
             assert!(!out.contains(secret), "{input} -> {out}");
         }
         // 현재 키에 서식문자를 끼워 넣어도 지운다.
-        assert!(
-            !redact_sensitive("k sk-cur\u{200b}rentkey000000", Some("sk-currentkey000000"))
-                .contains("currentkey000000")
-        );
+        assert!(!redact_sensitive(
+            "k sk-cur\u{200b}rentkey000000",
+            Some(concat!("sk", "-currentkey000000"))
+        )
+        .contains("currentkey000000"));
         // 일반 문구는 그대로 둔다(과차단 대조).
         let plain = "key 사용량과 token 한도를 확인하세요. monkey: banana";
         assert_eq!(redact_sensitive(plain, None), plain);
@@ -1658,11 +1669,17 @@ mod tests {
             ("GET /v1?apiKey=queryvalue12345", "queryvalue12345"),
             ("GET /v1?key%3Dqueryvalue23456", "queryvalue23456"),
             // 토큰 범위 변형: 구분자가 끼거나 접두사가 중간에 붙은 키
-            ("bad (sk-parenvalue123456)", "parenvalue123456"),
-            ("bad :sk-colonvalue123456", "colonvalue123456"),
+            (concat!("bad (sk", "-parenvalue123456)"), "parenvalue123456"),
+            (concat!("bad :sk", "-colonvalue123456"), "colonvalue123456"),
             ("bad sk-abc:defvalue123456", "defvalue123456"),
-            ("oauth ya29.oauthvalue123456789", "oauthvalue123456789"),
-            ("secret GOCSPX-googlevalue123456", "googlevalue123456"),
+            (
+                concat!("oauth ya", "29.oauthvalue123456789"),
+                "oauthvalue123456789",
+            ),
+            (
+                concat!("secret GOC", "SPX-googlevalue123456"),
+                "googlevalue123456",
+            ),
             (
                 "raw AbCdEfGh12345678IjKlMnOp87654321QrStUvWx",
                 "AbCdEfGh12345678",
@@ -1739,10 +1756,11 @@ mod tests {
             assert!(!out.contains(secret), "{input} -> {out}");
         }
         // 현재 키의 인코딩형도 지운다.
-        assert!(
-            !redact_sensitive("k %73%6B%2Dcurrentkey000000", Some("sk-currentkey000000"))
-                .contains("currentkey000000")
-        );
+        assert!(!redact_sensitive(
+            "k %73%6B%2Dcurrentkey000000",
+            Some(concat!("sk", "-currentkey000000"))
+        )
+        .contains("currentkey000000"));
         // 과차단 대조: 전각·퍼센트 일반 문구와 영어 문장은 원문 유지.
         for plain in [
             "전각 문구 ｈｅｌｌｏ 와 １００％ 완료를 확인하세요.",
@@ -1758,7 +1776,7 @@ mod tests {
     #[test]
     fn ev2_redaction_multi_layer_and_base64() {
         // 결함1·5: 4중 인코딩과 단일 base64 속 비밀도 마스킹한다.
-        let secret = "sk-Ab3dEf6hIjKlMnOpQrStUvWx";
+        let secret = concat!("sk", "-Ab3dEf6hIjKlMnOpQrStUvWx");
         let mut encoded = secret.to_string();
         for _ in 0..4 {
             encoded = encoded.bytes().map(|b| format!("%{b:02X}")).collect();

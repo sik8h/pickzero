@@ -71,7 +71,7 @@ ok(main.includes("앞 시도에서 한도·과금이 소모됐을 수 있고"),
 ok(main.includes("specificNotice ? { retryNeedsConfirm: false } : undefined"),
   "특정 고지가 있으면 일반 중복소모 창 겹침 제거");
 ok(main.includes("recordRecentSend(prompt, result);")
-  && main.includes("recordRecentSend(rawPrompt, result);"),
+  && main.includes("recordRecentSend(ledgerKey, result);"),
   "비교 화면·홈 모두 원장 기록");
 
 // 3. 맥락 절단 고지 + 추정 정합

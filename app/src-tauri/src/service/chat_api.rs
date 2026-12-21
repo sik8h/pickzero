@@ -1331,33 +1331,32 @@ impl AppState {
             .as_ref()
             .filter(|snapshot| snapshot.specialty_override)
             .map(|_| (code.clone(), label.clone()));
-        let on_outcome: Option<Arc<dyn Fn(Option<(&str, &str)>) + Send + Sync>> =
-            conversation_id.as_ref().map(|id| {
-                let store = Arc::clone(&self.sessions);
-                let id = id.clone();
-                let user_text = prompt.to_string();
-                let specialty_override = specialty_override.clone();
-                let hook_fired = Arc::clone(&hook_fired);
-                Arc::new(move |outcome: Option<(&str, &str)>| {
-                    hook_fired.store(true, Ordering::SeqCst);
-                    // 세대 일치 시에만 반영(BE2): 삭제 후 재시작한 새
-                    // 세션을 옛 완료 콜백이 오염시키지 못한다.
-                    match outcome {
-                        Some((provider, answer)) => store.finish(
-                            &id,
-                            session_generation,
-                            &user_text,
-                            provider,
-                            answer,
-                            true,
-                            specialty_override
-                                .as_ref()
-                                .map(|(code, label)| (code.as_str(), label.as_str())),
-                        ),
-                        None => store.abort(&id, session_generation),
-                    }
-                }) as Arc<dyn Fn(Option<(&str, &str)>) + Send + Sync>
-            });
+        let on_outcome: Option<Arc<chat::OutcomeHook>> = conversation_id.as_ref().map(|id| {
+            let store = Arc::clone(&self.sessions);
+            let id = id.clone();
+            let user_text = prompt.to_string();
+            let specialty_override = specialty_override.clone();
+            let hook_fired = Arc::clone(&hook_fired);
+            Arc::new(move |outcome: Option<(&str, &str)>| {
+                hook_fired.store(true, Ordering::SeqCst);
+                // 세대 일치 시에만 반영(BE2): 삭제 후 재시작한 새
+                // 세션을 옛 완료 콜백이 오염시키지 못한다.
+                match outcome {
+                    Some((provider, answer)) => store.finish(
+                        &id,
+                        session_generation,
+                        &user_text,
+                        provider,
+                        answer,
+                        true,
+                        specialty_override
+                            .as_ref()
+                            .map(|(code, label)| (code.as_str(), label.as_str())),
+                    ),
+                    None => store.abort(&id, session_generation),
+                }
+            }) as Arc<chat::OutcomeHook>
+        });
         let params = chat::StreamParams {
             request_id: request_id.clone(),
             confidence,

@@ -124,7 +124,7 @@ fn host_format_rejects_bypass_attempts() {
 fn missing_required_and_unknown_field_rejected() {
     let mut m = one("groq");
     m.as_object_mut().unwrap().remove("modality");
-    m["apiKey"] = json!("sk-should-never-be-here");
+    m["apiKey"] = json!(concat!("sk", "-should-never-be-here"));
     let errors = validate_manifest(&m);
     assert!(errors.iter().any(|e| e.contains("modality")), "{errors:?}");
     assert!(errors.iter().any(|e| e.contains("apiKey")), "{errors:?}");
@@ -598,7 +598,7 @@ fn source_urls_optional_but_strict_when_present() {
 }
 
 #[test]
-fn verified_at_future_rejected_and_stale_warning_after_90_days() {
+fn verified_at_future_rejected_and_stale_warning_after_30_days() {
     // EI2 결함5: 현지 날짜 규약이라 UTC 오늘보다 하루 앞선 표기
     // (KST 자정~09시 작성)는 허용하고, 이틀 이상 미래만 거부한다.
     let mut future = one("groq");
@@ -613,13 +613,20 @@ fn verified_at_future_rejected_and_stale_warning_after_90_days() {
     let mut same_day = one("groq");
     same_day["verifiedAt"] = json!("2026-12-19");
     assert!(validate_manifest_on(&same_day, "2026-12-19").is_empty());
-    // 90일째는 경고 없음, 91일째부터 재확인 경고.
+    // 30일째는 경고 없음, 31일째부터 재확인 경고·만료 목록 포함.
     let mut m = one("groq");
     m["verifiedAt"] = json!("2026-12-19");
-    assert!(verified_at_warnings_on(&[m.clone()], "2027-03-19").is_empty());
-    let warnings = verified_at_warnings_on(&[m], "2027-03-20");
+    assert!(verified_at_warnings_on(&[m.clone()], "2027-01-18").is_empty());
+    assert!(verified_at_expired_on(&[m.clone()], "2027-01-18").is_empty());
+    let expired = verified_at_expired_on(&[m.clone()], "2027-01-19");
+    assert_eq!(
+        expired,
+        vec![("groq".to_string(), "2026-12-19".to_string(), 31)]
+    );
+    let warnings = verified_at_warnings_on(&[m], "2027-01-19");
     assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("91일"), "{warnings:?}");
+    assert!(warnings[0].contains("31일"), "{warnings:?}");
+    assert!(warnings[0].contains("30일 초과"), "{warnings:?}");
     assert!(warnings[0].contains("재확인"), "{warnings:?}");
 }
 
@@ -924,7 +931,8 @@ fn canonical_mutation_isolates_only_that_provider_eo2() {
     // EO2 결함1·2: 정본 항목을 매니페스트 단독으로 바꾸면 그 업체만
     // 격리된다. freeTier 승격·local 위장·executor 교체·keyUrl 교체·
     // 과금 배지 삭제·modality 변경·한도 완화가 전부 포함된다.
-    let cases: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+    type MutationCase<'a> = (&'a str, Box<dyn Fn(&mut Value)>);
+    let cases: Vec<MutationCase> = vec![
         ("groq", Box::new(|m| m["modality"] = json!("image"))),
         ("groq", Box::new(|m| m["executor"] = json!("cohere-chat"))),
         (
