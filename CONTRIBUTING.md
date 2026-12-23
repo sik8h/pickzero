@@ -64,7 +64,7 @@ cargo clippy --locked --all-targets
 
 1. 저장소를 포크하고 주제별 브랜치를 만듭니다.
 2. 변경 범위를 작게 유지하고, 관련 없는 파일은 건드리지 않습니다.
-3. 아래 검사를 통과시킵니다. 이 목록은 원본 트리의 CI 정의(`.github/workflows/ci.yml`) 주요 단계와 맞춘 것이며, CI에는 이 목록 외에 자산 스크립트 dry-run, 프론트 mjs 검사 14종(prod 12종+dev 2종), 검사 스크립트 음성 시험(`check_front_selftest.py`, 양성 3건·음성 36건·제외 규칙 2건), `cargo fmt --check`, Windows NSIS 빌드 단계가 더 있습니다(RS 정정: 1:1 아님). 계약·IPC 검사는 IPC를 건드리지 않아도 버전 표기·제3자 고지 동일성까지 검사하므로 항상 실행합니다. 문서만 바꾼 PR도 최소한 링크·명령 실재를 확인하고, 돌리지 못한 검사는 PR에 미확인으로 적어 주세요.
+3. 아래 검사를 통과시킵니다. 공개본 CI(`.github/workflows/ci.yml`)는 이 가운데 계약·IPC 검사, `npm ci`·타입 검사·프로덕션 빌드, `cargo test --locked`(Windows·Linux)만 자동으로 돌립니다. 자산 스크립트 dry-run, `cargo fmt --check`, clippy, 프론트 mjs 검사 14종, 검사 스크립트 음성 시험(`check_front_selftest.py`), Windows NSIS 빌드는 CI에 없으니 로컬에서 직접 실행해 주세요. 계약·IPC 검사는 IPC를 건드리지 않아도 버전 표기·제3자 고지 동일성까지 검사하므로 항상 실행합니다. 문서만 바꾼 PR도 최소한 링크·명령 실재를 확인하고, 돌리지 못한 검사는 PR에 미확인으로 적어 주세요.
    - `bash app/tools/check_contract.sh`
    - `python3 app/scripts/check_ipc_types.py`
    - `python3 app/scripts/gen_ipc_types.py --check`
@@ -76,7 +76,7 @@ cargo clippy --locked --all-targets
    - 프론트 mjs 검사 14종: prod 빌드 뒤 `node app/tools/check_*.mjs` 중 prod 12종, `npm run build:dev` 뒤 `check_sensitive_sync_ep2.mjs`·`check_settings_memory_du2.mjs`, 끝나면 `npm run build`로 prod dist 복원
    - Windows 설치파일을 만드는 변경이면 추가로 README 「소스에서 빌드」 순서(아이콘 재생성, `bash app/tools/fetch_embed_assets.sh --with-vc`, `cargo tauri build --bundles nsis`)까지 확인합니다.
 
-   강제 수준을 정확히 적습니다. 공개본에는 `.github/workflows/ci.yml`이 포함되지 않아 공개본을 클론하는 것만으로는 CI가 실행되지 않습니다. 원본 트리에는 CI 정의가 있지만, 공개 저장소에서 CI·브랜치 보호·필수 검사가 실제로 강제되는지는 미확인입니다. 또 CI의 clippy 단계에는 `-D warnings`가 없어 기존 경고만으로는 CI가 실패하지 않습니다. "새 경고 추가 금지"는 자동 강제가 아니라 리뷰에서 확인하는 규칙입니다. 어느 경우든 PR 전에 위 검사를 로컬에서 직접 실행해 주세요.
+   강제 수준을 정확히 적습니다. CI는 push와 PR에서 실행되지만, 브랜치 보호·필수 검사로 병합을 막는지는 미확인입니다. CI에는 모델·런타임 자산이 없어, 자산이 필요한 임베딩 시험은 이유를 출력하고 건너뜁니다(자산을 받은 로컬에서는 실행됩니다). clippy의 "새 경고 추가 금지"는 자동 강제가 아니라 리뷰에서 확인하는 규칙입니다. 어느 경우든 PR 전에 위 검사를 로컬에서 직접 실행해 주세요.
 4. PR 양식의 체크리스트를 채우고, 검증한 것과 확인하지 못한 것을 구분해 적어 주세요.
 5. 리뷰에서 요청받은 수정은 같은 브랜치에 이어서 커밋합니다.
 
