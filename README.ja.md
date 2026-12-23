@@ -123,10 +123,11 @@ bash app/tools/fetch_embed_assets.sh --with-vc
 # 4. Windows アプリをビルド（NSIS インストーラー。前提：手順2の npm ci 完了。
 #    beforeBuildCommand は依存関係をインストールしません）
 cd app
-cargo tauri build --bundles nsis
+cargo tauri build --bundles nsis --config src-tauri/tauri.public.conf.json
+# （prototype_embeddings.bin がある原本ツリーは --config なしでビルドします）
 ```
 
-- **`prototype_embeddings.bin` の確保**：プロトタイプ埋め込み＋線形プローブの事前計算ファイル（`app/src-tauri/resources/model/prototype_embeddings.bin`、1,207,432バイト）は自前生成物で、内部の原本ツリーにはありますが公開版にはありません。上記3番のスクリプトはこのファイルをダウンロードせず SHA-256 だけを検査します。公開版のクローンにはこのファイルがないため、下記の再生成手順を経てから `fetch_embed_assets.sh --with-vc` でハッシュ一致を確認してください。バイナリが除外されたコピー（テキストスナップショットのアップロード版など）で受け取りこのファイルがない場合、3番がモデルなどを取得した後にこのファイルの検査で FAIL になるのは正常な中間状態です。その場合は次の順序で再生成し、3番を再実行して `結果: OK` を確認してください。①行列生成：`cd app/src-tauri && cargo test --lib write_prototype_embeddings -- --ignored`（モデル・トークナイザー・onnxruntime が `resources/` に必要で、この段階だけではプローブ区間のない 1,170,456バイトのファイルになります）②プローブ区間の再書き込み：`cargo test --lib train_head_demoted_all -- --ignored`（降格セット＋プロトタイプでプローブを再学習してファイル後部に書きます。学習ハーネスのためデバッグビルドでは時間がかかる場合があるので、途中で止めないでください。出力される `HEAD_WEIGHT` が `classify.rs` の `HEAD_WEIGHTS` と異なる場合は分類器の変更なので、勝手に置き換えず別途検討してください）③`bash app/tools/fetch_embed_assets.sh --with-vc` を再実行してハッシュ一致を確認します。ハッシュが固定値と異なる場合は同梱版と別のファイルなので、そのまま配布しないでください。
+- **`prototype_embeddings.bin` なしでビルドする**：プロトタイプ埋め込み＋線形プローブの事前計算ファイル（`app/src-tauri/resources/model/prototype_embeddings.bin`、1,207,432バイト）は自前生成物で、公開版にはありません。手順4の `--config src-tauri/tauri.public.conf.json` がこのファイルを同梱リストから外します。こうして作ったアプリはプロトタイプ埋め込みを実行時に計算して分類の3層目を使いますが（最初の分野判定は遅くなる場合があります）、**線形プローブがないため、下記の 96.2% はこのビルドの数値ではありません**（この構成の精度は未測定です）。プローブの再学習には、公開版から除外した評価問題が必要です。ファイルがある原本ツリーは `--config` なしでビルドし、手順3のスクリプトが SHA-256 を検査します。
 - Linux では Rust コアだけがビルド・テストされます（`cargo test`）。Windows インストーラーのクロスビルド手順と注意点は [`app/README.md`（韓国語）](app/README.md) にあります。構成の要約は [`design/현재구조.md`（韓国語）](design/현재구조.md) を見てください。
 - IPC 契約の唯一の基準は [`app/CONTRACT.md`（韓国語）](app/CONTRACT.md) です。
 
@@ -164,7 +165,7 @@ design/         設計文書と現在の構成要約（韓国語）
 **公開版基準：**公開版はソース中心の構成のため、次の項目は含まれていません。
 
 - **評価問題**：ブラインド判定の価値を守るため、評価・ホールドアウト問題と候補・ゲートファイルを含めていません。そのため公開版では上記の分類精度数値を再現できません。
-- **バイナリ**：画面キャプチャ PNG、アイコン PNG/ICO/ICNS、`prototype_embeddings.bin`（1,207,432バイト）は含まれていません。アイコンは上記ビルド手順1番で再生成し、`prototype_embeddings.bin` は韓国語版 README の確保・再生成手順に従ってください。
+- **バイナリ**：画面キャプチャ PNG、アイコン PNG/ICO/ICNS、`prototype_embeddings.bin`（1,207,432バイト）は含まれていません。アイコンは上記ビルド手順1番で再生成し、`prototype_embeddings.bin` なしのビルド方法は上記のビルド節を見てください。
 - **CI ワークフロー**：`.github/workflows/ci.yml` は含まれていないため、公開版をクローンしただけでは CI は実行されません。
 - **現状の記録（決定待ち）**：`design/AAA_프로그램설계서.md`（過去の設計記録）と `app/tools/holdout_gate.py`（ホールドアウト類似度ゲートのツール）は現在公開版に含まれています。公開の維持・除去は別途決定事項のため、今回の文書訂正では削除・移動していません。評価・ホールドアウト問題自体は上記のとおり公開版にないため、ゲートのツールだけでは分類精度の数値を再現できません。
 

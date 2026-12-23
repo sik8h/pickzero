@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/model/prototype_embeddings.bin": null
+    }
+  }
+}

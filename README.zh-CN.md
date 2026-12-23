@@ -121,10 +121,11 @@ bash app/tools/fetch_embed_assets.sh --with-vc
 # 4. 构建 Windows 应用（NSIS 安装包。前提：第 2 步 npm ci 已完成。
 #    beforeBuildCommand 不会安装依赖）
 cd app
-cargo tauri build --bundles nsis
+cargo tauri build --bundles nsis --config src-tauri/tauri.public.conf.json
+# （有 prototype_embeddings.bin 的原版树不加 --config 构建）
 ```
 
-- **`prototype_embeddings.bin` 的获取**：原型嵌入＋线性探针的预计算文件（`app/src-tauri/resources/model/prototype_embeddings.bin`，1,207,432 字节）是自行生成的文件，内部原版树中存在，公开版中没有。上文第 3 步的脚本不会下载该文件，只校验 SHA-256。公开版克隆中没有该文件，因此请先按下面的重新生成步骤处理，再用 `fetch_embed_assets.sh --with-vc` 确认哈希一致。若拿到的是去除了二进制文件的副本（例如文本快照上传版）而缺少该文件，第 3 步在获取模型等文件后会在该文件校验处 FAIL，这是正常的中途状态。此时请按以下顺序重新生成，再重新执行第 3 步并确认 `결과: OK`。①生成矩阵：`cd app/src-tauri && cargo test --lib write_prototype_embeddings -- --ignored`（需要 `resources/` 中已有模型、tokenizer 与 onnxruntime；仅此一步得到的是没有探针区段的 1,170,456 字节文件）②重写探针区段：`cargo test --lib train_head_demoted_all -- --ignored`（用降级集＋原型重新学习探针并写入文件后部。它是学习框架，调试构建可能耗时较长，请不要中途停止。若输出的 `HEAD_WEIGHT` 与 `classify.rs` 的 `HEAD_WEIGHTS` 不同，属于分类器变更，不要擅自替换，请另行审查）③重新执行 `bash app/tools/fetch_embed_assets.sh --with-vc` 确认哈希一致。若哈希与固定值不同，说明它与随附版不是同一文件，不要直接分发。
+- **不带 `prototype_embeddings.bin` 构建**：原型嵌入＋线性探针的预计算文件（`app/src-tauri/resources/model/prototype_embeddings.bin`，1,207,432 字节）是自行生成的文件，公开版中没有。第 4 步的 `--config src-tauri/tauri.public.conf.json` 会把它从打包列表中去掉。这样构建的应用在运行时计算原型嵌入并使用第 3 层分类（首次领域判断可能较慢），但**没有线性探针，因此下文的 96.2% 不是该构建的数值**（该配置的准确率未测量）。重新训练探针需要公开版中排除的评测题。带有该文件的原版树不加 `--config` 构建，第 3 步脚本会校验其 SHA-256。
 - 在 Linux 上只能构建和测试 Rust 核心（`cargo test`）。Windows 安装包的交叉构建步骤和注意事项见 [`app/README.md`（韩文）](app/README.md)。结构概要见 [`design/현재구조.md`（韩文）](design/현재구조.md)。
 - IPC 契约的唯一依据是 [`app/CONTRACT.md`（韩文）](app/CONTRACT.md)。
 
@@ -162,7 +163,7 @@ design/         设计文档与当前结构概要（韩文）
 **公开版基准：**公开版以源码为主，因此不包含以下内容。
 
 - **评估题**：为保护盲测价值，不包含评估题、留出题以及候选题和门控文件，因此无法在公开版中复现上述分类准确率数字。
-- **二进制文件**：不包含界面截图 PNG、图标 PNG/ICO/ICNS 和 `prototype_embeddings.bin`（1,207,432 字节）。图标请按上文构建步骤第 1 步重新生成，`prototype_embeddings.bin` 请按韩文版 README 的获取与重新生成步骤处理。
+- **二进制文件**：不包含界面截图 PNG、图标 PNG/ICO/ICNS 和 `prototype_embeddings.bin`（1,207,432 字节）。图标请按上文构建步骤第 1 步重新生成，不带 `prototype_embeddings.bin` 的构建方法见上文构建部分。
 - **CI 工作流**：不包含 `.github/workflows/ci.yml`，因此仅克隆公开版不会运行 CI。
 - **现状记录（待决定）**：`design/AAA_프로그램설계서.md`（过去的设计记录）与 `app/tools/holdout_gate.py`（留出集相似度门控工具）目前包含在公开版中。是否继续公开或移除是单独的决定事项，因此本次文档订正未删除或移动它们。评估题与留出题本身如上所述不在公开版中，所以仅靠门控工具无法复现分类准确率数字。
 
