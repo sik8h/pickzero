@@ -1402,7 +1402,10 @@ pub fn run() {
                             save_window_geometry(window, dir);
                         }
                     } else if let Some(dir) = dir.clone() {
-                        let window = window.clone();
+                        // 스레드에는 복사본을 넘긴다. 시작에 실패하면
+                        // 아래에서 원본으로 바로 저장해야 한다.
+                        let thread_window = window.clone();
+                        let thread_dir = dir.clone();
                         let seq_counter = Arc::clone(&event_geometry_seq);
                         let last_save = Arc::clone(&event_last_geometry_save);
                         let spawned = std::thread::Builder::new()
@@ -1415,7 +1418,7 @@ pub fn run() {
                             }
                             let now = geometry_now_ms();
                             last_save.store(now, std::sync::atomic::Ordering::SeqCst);
-                            save_window_geometry(&window, &dir);
+                            save_window_geometry(&thread_window, &thread_dir);
                             });
                         if let Err(e) = spawned {
                             // trailing spawn 실패(RP 결함11): 그
@@ -1423,9 +1426,7 @@ pub fn run() {
                             diag_log(&format!(
                                 "PickZero 창 기하 예약 저장을 시작하지 못해 즉시 저장합니다: {e}"
                             ));
-                            if let Some(dir) = &dir {
-                                save_window_geometry(window, dir);
-                            }
+                            save_window_geometry(window, &dir);
                         }
                     }
                 }
