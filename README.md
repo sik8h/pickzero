@@ -131,11 +131,12 @@ bash app/tools/fetch_embed_assets.sh --with-vc
 #    beforeBuildCommand는 의존성을 설치하지 않습니다)
 #    tauri-cli가 없으면 먼저: cargo install tauri-cli --locked --version "=2.13.1"
 cd app
-cargo tauri build --bundles nsis
+cargo tauri build --bundles nsis --config src-tauri/tauri.public.conf.json
+# (prototype_embeddings.bin이 있는 원본 트리는 --config 없이 빌드합니다)
 ```
 
-- **`prototype_embeddings.bin` 확보**: 프로토타입 임베딩+선형 프로브 사전계산 파일(`app/src-tauri/resources/model/prototype_embeddings.bin`, 1,207,432바이트)은 자체 생성물이며 내부 원본 트리에는 들어 있고 공개본에는 없습니다. 위 3번 스크립트는 이 파일을 다운로드하지 않고 SHA-256만 검사합니다. 공개본 클론에는 이 파일이 없으므로, 아래 재생성 절차를 거친 뒤 `fetch_embed_assets.sh --with-vc`로 해시 일치를 확인하세요.
-- 바이너리가 제외된 사본(예: 텍스트 스냅샷 업로드본)으로 받아 이 파일이 없으면 3번이 모델 등을 받은 뒤 이 파일 검사에서 FAIL로 끝나는 것이 정상적인 중간 상태입니다. 그때는 아래 순서로 재생성한 뒤 3번을 다시 실행해 `결과: OK`를 확인하세요. ① 행렬 생성: `cd app/src-tauri && cargo test --lib write_prototype_embeddings -- --ignored` (모델·토크나이저·onnxruntime이 `resources/`에 있어야 하며, 이 단계만으로는 프로브 구간이 없는 1,170,456바이트 파일이 됩니다) ② 프로브 구간 재작성: `cargo test --lib train_head_demoted_all -- --ignored` (강등 세트+프로토타입으로 프로브를 다시 학습해 파일 뒤쪽에 씁니다. 학습 하네스라 디버그 빌드에서는 오래 걸릴 수 있으니 중간에 끊지 마세요. 출력되는 `HEAD_WEIGHT`가 `classify.rs`의 `HEAD_WEIGHTS`와 다르면 분류기 변경이므로 임의로 교체하지 말고 별도로 검토하세요) ③ `bash app/tools/fetch_embed_assets.sh --with-vc` 재실행으로 해시 일치를 확인합니다. 해시가 고정값과 다르면 동봉본과 다른 파일이므로 그대로 배포하지 마세요.
+- **`prototype_embeddings.bin` 없이 빌드하기**: 프로토타입 임베딩+선형 프로브 사전계산 파일(`app/src-tauri/resources/model/prototype_embeddings.bin`, 1,207,432바이트)은 자체 생성물이며 공개본에는 없습니다. 4번의 `--config src-tauri/tauri.public.conf.json`이 이 파일을 동봉 목록에서 뺍니다. 이렇게 만든 앱은 프로토타입 임베딩을 실행 중에 계산해 분류 3층을 쓰지만(첫 분야 판정이 느릴 수 있습니다) **선형 프로브가 없으므로 아래 96.2%는 이 빌드의 수치가 아닙니다**(이 구성의 정확도는 재지 않았습니다). 선형 프로브를 다시 학습하려면 공개본에서 제외한 평가 문항이 필요합니다.
+- 이 파일이 있는 원본 트리에서는 `--config` 없이 빌드합니다. 3번 스크립트가 SHA-256을 검사하며, 고정값과 다르면 동봉본과 다른 파일이므로 배포하지 마세요.
 
 - Linux에서는 Rust 코어만 빌드·시험됩니다(`cargo test`). Windows 설치파일 교차빌드 절차와 주의사항은 [`app/README.md`](app/README.md)에 있습니다.
 - IPC 계약의 단일 기준은 [`app/CONTRACT.md`](app/CONTRACT.md)입니다. 구조 요약은 [`design/현재구조.md`](design/현재구조.md)를 보세요.
@@ -175,7 +176,7 @@ design/         설계 문서와 현재 구조 요약
 공개본은 소스 중심 구성이라 아래 항목은 포함되지 않습니다. 내부 원본 트리에는 캡처·평가 문항 등이 들어 있어 공개본과 구성이 다릅니다.
 
 - **평가 문항**: 블라인드 판정 가치를 지키기 위해 평가·홀드아웃 문항과 후보·게이트 파일을 공개본에 넣지 않았습니다. 그래서 공개본에서 평가를 실행하면 전 세트 수치가 0으로 표시되고, 문항 의존 시험은 빈 목록 기준으로 통과합니다. 위 분류 정확도 수치는 문항이 포함된 이 원본 트리에서 측정한 기록이라 공개본에서는 재현할 수 없습니다.
-- **바이너리**: 화면 캡처 PNG, 아이콘 PNG/ICO/ICNS, `prototype_embeddings.bin`은 공개본에 포함되지 않았습니다. 아이콘은 위 「소스에서 빌드」 1번, 캡처 재생성은 [`app/screenshots/README.md`](app/screenshots/README.md), `prototype_embeddings.bin` 확보·재생성은 위 빌드 절을 보세요.
+- **바이너리**: 화면 캡처 PNG, 아이콘 PNG/ICO/ICNS, `prototype_embeddings.bin`은 공개본에 포함되지 않았습니다. 아이콘은 위 「소스에서 빌드」 1번, 캡처 재생성은 [`app/screenshots/README.md`](app/screenshots/README.md), `prototype_embeddings.bin` 없이 빌드하는 방법은 위 빌드 절을 보세요.
 - **CI 워크플로**: `.github/workflows/ci.yml`은 공개본에 포함되지 않아, 공개본을 클론하는 것만으로는 CI가 실행되지 않습니다.
 - **현황 기록(결정 대기)**: `design/AAA_프로그램설계서.md`(과거 설계 기록)와 `app/tools/holdout_gate.py`(홀드아웃 유사도 게이트 도구)는 현재 공개본에 포함돼 있습니다. 공개 유지·제거 여부는 별도 결정 사항이라 이번 문서 정정에서는 삭제·이동하지 않았습니다. 평가·홀드아웃 문항 자체는 위와 같이 공개본에 없으므로, 게이트 도구만으로 분류 정확도 수치를 재현할 수는 없습니다.
 
