@@ -36,6 +36,64 @@ fn read_capped(path: &Path, cap: u64) -> std::io::Result<Option<Vec<u8>>> {
     }
 }
 
+/// 잠금 파일의 OS 잠금을 기다리지 않고 잡는다. 잡았으면 true.
+#[cfg(not(windows))]
+fn try_lock_state_file(file: &std::fs::File) -> bool {
+    file.try_lock().is_ok()
+}
+
+/// Windows의 파일 잠금은 강제 잠금이라, 전체를 잠그는 `File::try_lock`을
+/// 쓰면 다른 핸들이 소유 토큰을 읽지 못한다(오류 33). 그러면 자기 잠금도
+/// 못 지워 동의 상태 저장이 대기 시간 초과로 실패한다. 내용이 닿지 않는
+/// 먼 위치의 1바이트만 잠가 Unix flock처럼 읽기를 허용한다.
+#[cfg(windows)]
+fn try_lock_state_file(file: &std::fs::File) -> bool {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+
+    #[repr(C)]
+    struct Overlapped {
+        internal: usize,
+        internal_high: usize,
+        offset: u32,
+        offset_high: u32,
+        event: *mut c_void,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LockFileEx(
+            file: *mut c_void,
+            flags: u32,
+            reserved: u32,
+            bytes_low: u32,
+            bytes_high: u32,
+            overlapped: *mut Overlapped,
+        ) -> i32;
+    }
+    const LOCKFILE_FAIL_IMMEDIATELY: u32 = 0x1;
+    const LOCKFILE_EXCLUSIVE_LOCK: u32 = 0x2;
+
+    let mut overlapped = Overlapped {
+        internal: 0,
+        internal_high: 0,
+        offset: 0,
+        offset_high: 0x4000_0000,
+        event: std::ptr::null_mut(),
+    };
+    // SAFETY: 핸들은 `file`이 살아 있는 동안 유효하고, 동기 핸들이라
+    // 호출이 끝난 뒤에는 커널이 `overlapped`를 참조하지 않는다.
+    unsafe {
+        LockFileEx(
+            file.as_raw_handle().cast(),
+            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            1,
+            0,
+            &mut overlapped,
+        ) != 0
+    }
+}
+
 /// 잠금 파일 소유 토큰을 상한 안에서 읽는다. 없거나 상한 초과·
 /// 비UTF-8이면 빈 문자열이라 어떤 소유 토큰과도 일치하지 않는다
 /// (남의 잠금을 지우거나 탈취하지 않는 안전 쪽).
@@ -191,7 +249,7 @@ fn sweep_orphan_claims(lock_path: &Path, min_age: std::time::Duration) -> usize 
             .read(true)
             .write(true)
             .open(&path)
-            .is_ok_and(|file| file.try_lock().is_ok());
+            .is_ok_and(|file| try_lock_state_file(&file));
         if unlocked && std::fs::remove_file(&path).is_ok() {
             removed += 1;
         }
@@ -241,7 +299,7 @@ fn pending_claim_blocks(lock_path: &Path) -> bool {
             .write(true)
             .open(&path)
         {
-            Ok(file) => file.try_lock().is_err(),
+            Ok(file) => !try_lock_state_file(&file),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => return true,
         };
@@ -282,7 +340,7 @@ fn claim_remove_lock(
             .open(lock_path)
         {
             Ok(file) => {
-                if file.try_lock().is_err() {
+                if !try_lock_state_file(&file) {
                     return ClaimOutcome::Busy;
                 }
                 _flock_guard = Some(file);
@@ -306,7 +364,7 @@ fn claim_remove_lock(
                     .read(true)
                     .write(true)
                     .open(&probe)
-                    .is_ok_and(|file| file.try_lock().is_err())
+                    .is_ok_and(|file| !try_lock_state_file(&file))
                     && read_lock_identity(&probe)
                         .is_some_and(|identity| identity.token == expected.token);
                 let _ = std::fs::remove_file(&probe);
@@ -381,7 +439,7 @@ fn claim_remove_lock(
                     .read(true)
                     .write(true)
                     .open(&claim)
-                    .is_ok_and(|file| file.try_lock().is_ok());
+                    .is_ok_and(|file| try_lock_state_file(&file));
             if dead_orphan {
                 let _ = std::fs::remove_file(&claim);
                 return;
@@ -628,7 +686,12 @@ impl McpState {
                     ),
                 ));
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // Windows는 부모 자리가 일반 파일이어도 NotFound를 준다.
+            // 그때는 "상태 없음"이 아니라 읽기 실패다.
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && !path.parent().is_some_and(|parent| parent.is_file()) =>
+            {
                 return Ok(HashMap::new());
             }
             Err(e) => {
@@ -954,7 +1017,7 @@ fn acquire_state_file_lock_with(path: &Path, options: LockOptions) -> ApiResult<
             Ok(mut file) => {
                 // 토큰을 쓰기 전에 flock부터 잡는다. 생성 직후 죽으면
                 // 빈 파일이 남지만 OS가 flock을 풀어 낡은 뒤 탈취된다.
-                if file.try_lock().is_err() {
+                if !try_lock_state_file(&file) {
                     // 방금 만든 파일을 남이 이미 쥐었다면 그 소유를
                     // 존중하고 대기 경로로 돌아간다(파일은 지우지 않음).
                     drop(file);
@@ -1577,7 +1640,7 @@ mod tests {
             .write(true)
             .open(&lock_path)
             .unwrap();
-        holder.try_lock().unwrap();
+        assert!(try_lock_state_file(&holder));
         backdate(&lock_path, 60);
         let result = acquire_state_file_lock_with(&state_path, lock_options(120, 5_000));
         assert!(result.is_err(), "살아 있는 소유자 탈취 금지");
@@ -1650,7 +1713,7 @@ mod tests {
             .write(true)
             .open(&lock_path)
             .unwrap();
-        holder.try_lock().unwrap();
+        assert!(try_lock_state_file(&holder));
         let expected = read_lock_identity(&lock_path).unwrap();
         let outcome = claim_remove_lock(&lock_path, &expected, None, true, None);
         assert_eq!(outcome, ClaimOutcome::Busy);
@@ -1681,7 +1744,7 @@ mod tests {
             .write(true)
             .open(&held_claim)
             .unwrap();
-        holder.try_lock().unwrap();
+        assert!(try_lock_state_file(&holder));
         let removed = sweep_orphan_claims(&lock_path, std::time::Duration::from_secs(120));
         assert_eq!(removed, 2);
         assert!(!old_claim.exists());
