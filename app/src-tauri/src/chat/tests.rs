@@ -1131,6 +1131,70 @@ fn stream_answer_over_limit_is_terminal_error() {
 // ── 실HTTP 경로 로컬 목서버 시험 ─────────────────────────────
 // 외부 호출 없이 127.0.0.1 목서버로 real_call 전이를 검증한다.
 // ollama 후보는 localhost 주소만 허용되므로 비용가드를 통과한다.
+// 호출 직전 원격 확인(/api/show)이 먼저 오므로 목서버가 로컬 모델로
+// 답한 뒤 본 요청 1건을 처리한다.
+
+/// 요청 1건의 헤더+본문을 읽는다(본문이 작아 금방 도착한다).
+fn read_mock_request(stream: &mut std::net::TcpStream) -> String {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let n = stream.read(&mut chunk).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        let text = String::from_utf8_lossy(&buf);
+        if let Some(pos) = text.find("\r\n\r\n") {
+            let content_length = text[..pos]
+                .lines()
+                .find_map(|line| {
+                    line.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                })
+                .unwrap_or(0);
+            if buf.len() >= pos + 4 + content_length {
+                break;
+            }
+        }
+    }
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
+fn write_mock_response(
+    stream: &mut std::net::TcpStream,
+    status: u16,
+    body: &str,
+    extra_headers: &str,
+) {
+    use std::io::Write;
+    let response = format!(
+        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n{extra_headers}connection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes());
+    // 거대 본문은 클라이언트가 상한+1에서 끊으므로 쓰기 실패를 무시한다.
+    let _ = stream.write_all(body.as_bytes());
+}
+
+/// 원격 확인 요청 1건에만 답하고 닫는 목서버. 질문이 이어서 가면
+/// 연결이 거부돼 다른 오류 코드로 드러난다.
+fn mock_ollama_show_only(status: u16, body: &str) -> (String, std::thread::JoinHandle<String>) {
+    let body = body.to_string();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        // 응답 전에 닫아, 뒤이은 연결이 대기열에 남지 않게 한다.
+        drop(listener);
+        let request = read_mock_request(&mut stream);
+        write_mock_response(&mut stream, status, &body, "");
+        request
+    });
+    (format!("http://{addr}/v1"), server)
+}
 
 fn mock_http_once(status: u16, body: String) -> (String, std::thread::JoinHandle<String>) {
     mock_http_once_headers(status, body, "")
@@ -1144,41 +1208,15 @@ fn mock_http_once_headers(
     let extra_headers = extra_headers.to_string();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
-    let server = std::thread::spawn(move || {
-        use std::io::{Read, Write};
+    let server = std::thread::spawn(move || loop {
         let (mut stream, _) = listener.accept().unwrap();
-        // 요청 헤더+본문을 읽는다(본문이 작아 한 번에 도착한다).
-        let mut buf = Vec::new();
-        let mut chunk = [0u8; 4096];
-        loop {
-            let n = stream.read(&mut chunk).unwrap_or(0);
-            if n == 0 {
-                break;
-            }
-            buf.extend_from_slice(&chunk[..n]);
-            let text = String::from_utf8_lossy(&buf);
-            if let Some(pos) = text.find("\r\n\r\n") {
-                let content_length = text[..pos]
-                    .lines()
-                    .find_map(|line| {
-                        line.to_ascii_lowercase()
-                            .strip_prefix("content-length:")
-                            .and_then(|v| v.trim().parse::<usize>().ok())
-                    })
-                    .unwrap_or(0);
-                if buf.len() >= pos + 4 + content_length {
-                    break;
-                }
-            }
+        let request = read_mock_request(&mut stream);
+        if request.starts_with("POST /api/show ") {
+            write_mock_response(&mut stream, 200, r#"{"details":{"family":"qwen3"}}"#, "");
+            continue;
         }
-        let response = format!(
-            "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n{extra_headers}connection: close\r\n\r\n",
-            body.len()
-        );
-        let _ = stream.write_all(response.as_bytes());
-        // 거대 본문은 클라이언트가 상한+1에서 끊으므로 쓰기 실패를 무시한다.
-        let _ = stream.write_all(body.as_bytes());
-        String::from_utf8_lossy(&buf).into_owned()
+        write_mock_response(&mut stream, status, &body, &extra_headers);
+        return request;
     });
     (format!("http://{addr}/v1"), server)
 }
@@ -1209,6 +1247,78 @@ fn real_call_mock_server_200_parses_answer_and_sends_no_key_for_ollama() {
         "{request}"
     );
     assert!(request.contains("qwen3:8b"), "{request}");
+}
+
+#[test]
+fn ollama_cloud_alias_blocked_before_question_is_sent() {
+    // 별칭으로 바꾼 클라우드 모델은 이름으로는 로컬과 구별되지 않는다.
+    // 일반·스트리밍 두 경로 모두 원격 표시를 보고, 질문을 보내기 전에
+    // 막아야 한다.
+    let show = r#"{"remote_model":"gpt-oss:120b","remote_host":"https://ollama.com:443"}"#;
+    for streaming in [false, true] {
+        let (base_url, server) = mock_ollama_show_only(200, show);
+        let mut cand = candidate("ollama", None);
+        cand.base_url = base_url;
+        cand.model = "my-local-alias:8b".to_string();
+        assert!(guard::check_model(cand.def, &cand.base_url, &cand.model).is_ok());
+        let messages = [ChatMessage::user("비밀 질문")];
+        let e = if streaming {
+            super::stream_exec::real_stream_call(
+                &cand,
+                &messages,
+                None,
+                &CancelToken::new(),
+                &mut |_| panic!("답변 조각이 오면 안 된다"),
+                &mut String::new(),
+                &mut None,
+            )
+            .unwrap_err()
+        } else {
+            real_call(&cand, &messages, None).unwrap_err()
+        };
+        let request = server.join().unwrap();
+        assert_eq!(e.code, "COST_GUARD_BLOCKED", "streaming={streaming}");
+        assert!(!e.sent, "질문을 보내지 않았으므로 예약을 환불한다");
+        assert!(e.message.contains("원격(클라우드)"), "{}", e.message);
+        // 확인 요청에는 모델명만 가고 질문은 가지 않는다.
+        assert!(request.starts_with("POST /api/show "), "{request}");
+        assert!(request.contains("my-local-alias:8b"), "{request}");
+        assert!(!request.contains("비밀 질문"), "{request}");
+    }
+}
+
+#[test]
+fn ollama_unverified_model_is_not_sent() {
+    // 원격 여부를 확인하지 못하면 로컬로 단정하지 않는다.
+    for (status, body) in [(500, r#"{"error":"x"}"#), (200, "not json"), (200, "[]")] {
+        let (base_url, server) = mock_ollama_show_only(status, body);
+        let mut cand = candidate("ollama", None);
+        cand.base_url = base_url;
+        cand.model = "qwen3:8b".to_string();
+        let messages = [ChatMessage::user("질문")];
+        let e = real_call(&cand, &messages, None).unwrap_err();
+        let _ = server.join().unwrap();
+        assert_eq!(e.code, "NETWORK", "{status} {body}");
+        assert!(!e.sent, "{status} {body}");
+        assert!(e.message.contains("확인하지 못해"), "{}", e.message);
+    }
+}
+
+#[test]
+fn ollama_show_url_uses_server_root() {
+    for (base, want) in [
+        (
+            "http://127.0.0.1:11434/v1",
+            "http://127.0.0.1:11434/api/show",
+        ),
+        (
+            "http://127.0.0.1:11434/v1/",
+            "http://127.0.0.1:11434/api/show",
+        ),
+        ("http://localhost:11434", "http://localhost:11434/api/show"),
+    ] {
+        assert_eq!(super::call::ollama_show_url(base), want);
+    }
 }
 
 #[test]

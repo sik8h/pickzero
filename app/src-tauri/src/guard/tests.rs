@@ -349,6 +349,29 @@ fn ollama_cloud_models_blocked_local_allowed() {
 }
 
 #[test]
+fn ollama_show_verdict_detects_remote_alias() {
+    use OllamaShowVerdict::{NotRemote, Remote, Unverified};
+    for (status, body, want) in [
+        (200, r#"{"remote_host":"https://ollama.com:443"}"#, Remote),
+        (200, r#"{"remote_model":"gpt-oss:120b"}"#, Remote),
+        (200, r#"{"remoteHost":"https://ollama.com"}"#, Remote),
+        // 빈 표시·표시 없음은 로컬이다.
+        (200, r#"{"remote_host":"","remote_model":null}"#, NotRemote),
+        (200, r#"{"details":{"family":"qwen3"}}"#, NotRemote),
+        // 모델이 없거나 /api/show가 없는 서버는 막지 않는다.
+        (404, r#"{"error":"model 'x' not found"}"#, NotRemote),
+        (405, "", NotRemote),
+        // 해석하지 못한 응답은 로컬로 단정하지 않는다.
+        (200, "", Unverified),
+        (200, "[]", Unverified),
+        (403, r#"{"error":"disabled"}"#, Unverified),
+        (500, r#"{"error":"x"}"#, Unverified),
+    ] {
+        assert_eq!(ollama_show_verdict(status, body), want, "{status} {body}");
+    }
+}
+
+#[test]
 fn manifest_allow_models_match_guard() {
     // 허용목록 원본은 매니페스트 allowModels이고, 코드 안전 상한과
     // 같아야 한다. 한쪽만 넓히면 교집합 판정에서 막히거나 이 테스트가

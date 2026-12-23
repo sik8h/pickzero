@@ -22,10 +22,12 @@
 //!   예: `gemma4:cloud`, `*-cloud` 접미사 예: `gpt-oss:120b-cloud`)은
 //!   localhost를 거쳐도 Ollama Cloud로 전송돼 과금될 수 있어(2026-10~11
 //!   무료 종료·Pay-as-you-go 전환, 2026-12-18 재조사) 명시 차단한다.
-//!   다만 이 차단은 이름 패턴 기준이라, 별칭(ollama cp·Modelfile
-//!   FROM)으로 이름을 바꾼 클라우드 모델은 이름만으로 막지 못할 수
-//!   있다. 감지 단계에서는 응답의 원격 표시 필드도 함께 보지만,
-//!   저장·호출 가드는 이름 패턴이 전부이므로 문구로 한계를 알린다.
+//!   별칭(ollama cp·Modelfile FROM)으로 이름을 바꾼 클라우드 모델은
+//!   이름만으로 알 수 없어, 실제 호출 직전에 Ollama의 `/api/show`
+//!   응답에서 원격 표시 필드(ollama_remote_marked)를 확인하고 표시가
+//!   있거나 확인하지 못하면 질문을 보내지 않는다
+//!   (chat::call::ensure_ollama_local). 저장 시점에는 Ollama가 꺼져
+//!   있을 수 있어 이름 패턴만 본다.
 //! - openrouter 업체 칸만 예외: `openrouter/free` 또는
 //!   `<업체>/<모델>:free` 형태만(공식 호스트 openrouter.ai에서만 의미가
 //!   있는 무료 표기다). custom 칸에서는 임의 `<업체>/<모델>:free`를
@@ -748,10 +750,55 @@ fn custom_model_allowed(lower: &str) -> bool {
 /// `:cloud` 태그(예: `gemma4:cloud`)와 `-cloud` 접미사(예:
 /// `gpt-oss:120b-cloud`). localhost 경유라도 클라우드로 전송·과금되므로
 /// 로컬 칸에서 차단한다. `cloudy` 등 접미사가 아닌 이름은 막지 않는다.
-/// 이름 패턴 기준이라 별칭으로 바꾼 클라우드 모델은 이 판정만으로
-/// 막지 못할 수 있다(감지 단계의 원격 표시 검사가 일부를 보완한다).
+/// 별칭으로 바꾼 클라우드 모델은 이 판정으로 알 수 없으므로, 감지·호출
+/// 직전에는 ollama_remote_marked로 응답의 원격 표시를 함께 본다.
 pub(crate) fn ollama_cloud_model(lower: &str) -> bool {
     lower.ends_with(":cloud") || lower.ends_with("-cloud")
+}
+
+/// Ollama 응답(`/api/tags` 항목·`/api/show`)이 원격(클라우드) 모델임을
+/// 스스로 표시하는지 본다. 원격 호스트·원격 모델명을 담은 필드가 비어
+/// 있지 않게 있으면 이름이 별칭으로 바뀌어 있어도 클라우드로 취급한다.
+pub(crate) fn ollama_remote_marked(item: &serde_json::Value) -> bool {
+    const REMOTE_FIELDS: &[&str] = &["remote_host", "remote_model", "remoteHost", "remoteModel"];
+    REMOTE_FIELDS.iter().any(|field| match item.get(field) {
+        Some(serde_json::Value::String(s)) => !s.trim().is_empty(),
+        Some(serde_json::Value::Bool(b)) => *b,
+        Some(serde_json::Value::Null) | None => false,
+        Some(_) => true,
+    })
+}
+
+/// 호출 직전 `/api/show` 확인 결과.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OllamaShowVerdict {
+    /// 원격 표시가 없다(또는 그 이름의 모델이 없어 호출도 실패한다).
+    NotRemote,
+    /// 원격(클라우드) 모델이라 질문이 PC 밖으로 나간다.
+    Remote,
+    /// 응답을 해석하지 못했다. 로컬로 단정하지 않는다.
+    Unverified,
+}
+
+/// `/api/show` 응답 판정. 404·405는 Ollama에 그 모델이 없거나
+/// `/api/show`가 없는 로컬 OpenAI 호환 서버라 막지 않는다(Ollama라면
+/// 이어지는 호출도 같은 이름을 찾지 못해 실패한다). 그 밖의 오류·
+/// 해석 불가 응답은 확인 실패로 본다.
+pub(crate) fn ollama_show_verdict(status: u16, body: &str) -> OllamaShowVerdict {
+    match status {
+        200..=299 => match serde_json::from_str::<serde_json::Value>(body) {
+            Ok(value) if value.is_object() => {
+                if ollama_remote_marked(&value) {
+                    OllamaShowVerdict::Remote
+                } else {
+                    OllamaShowVerdict::NotRemote
+                }
+            }
+            _ => OllamaShowVerdict::Unverified,
+        },
+        404 | 405 => OllamaShowVerdict::NotRemote,
+        _ => OllamaShowVerdict::Unverified,
+    }
 }
 
 /// 패턴형 업체 3곳의 매니페스트 표기 정본(allowModels, denyModelPatterns).
@@ -794,7 +841,7 @@ pub fn check_model(def: &ProviderDef, base_url: &str, model: &str) -> ApiResult<
     // 막는다(DK2 결함4). 다른 업체에는 영향을 주지 않는다.
     if def.isolated || crate::manifest::provider_isolated(def.id) {
         return Err(blocked(format!(
-            "{}은(는) 업체 정보(매니페스트) 검증에 실패해 격리 차단 중이라 호출할 수 없습니다. 다른 업체는 정상 사용할 수 있습니다. 앱을 최신 버전으로 업데이트하거나 다시 설치해 주세요.",
+            "{}은(는) 업체 정보(매니페스트) 검증에 실패해 격리 차단 중이라 호출할 수 없습니다. 다른 업체는 정상 사용할 수 있습니다. 앱을 다시 설치하거나, 소스로 빌드했다면 저장소의 최신 소스로 다시 빌드해 주세요.",
             def.name
         )));
     }
@@ -819,7 +866,7 @@ pub fn check_model(def: &ProviderDef, base_url: &str, model: &str) -> ApiResult<
     // 허용목록·조건부 확인보다 먼저 명시 차단한다(confirm 우회 없음).
     if def.id == "ollama" && ollama_cloud_model(&lower) {
         return Err(blocked(
-            "비용 방지: 입력한 모델은 이름 패턴 기준 Ollama 클라우드 모델이라 차단했습니다. 내 PC 주소(localhost)를 거쳐도 Ollama Cloud로 전송되며, 무료 종료 후 사용량 과금(Pay-as-you-go) 대상입니다. 이 칸은 로컬 설치 모델만 쓸 수 있습니다. 참고로 이름 패턴 기준 차단이라 별칭으로 바꾼 클라우드 모델은 막지 못할 수 있으니, 로컬 설치 모델만 등록해 주세요."
+            "비용 방지: 입력한 모델은 이름 패턴 기준 Ollama 클라우드 모델이라 차단했습니다. 내 PC 주소(localhost)를 거쳐도 Ollama Cloud로 전송되며, 무료 종료 후 사용량 과금(Pay-as-you-go) 대상입니다. 이 칸은 로컬 설치 모델만 쓸 수 있습니다. 별칭으로 바꾼 클라우드 모델은 저장할 때는 알 수 없지만, 호출 직전에 Ollama의 원격 표시를 확인해 차단합니다."
         ));
     }
     // 명시 차단이 허용목록·조건부 확인보다 먼저다(custom 우회 포함).

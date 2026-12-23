@@ -1,8 +1,8 @@
 //! 스트리밍 실행(SSE, 부분수신 후 전환 금지). 준비·기록은 execute/record 코어 공유.
 
 use super::call::{
-    best_retry_after_header, http_error_full, network_call_error, read_call_error,
-    shared_stream_agent, should_send_bearer, stream_request_body,
+    best_retry_after_header, ensure_ollama_local, http_error_full, network_call_error,
+    read_call_error, shared_stream_agent, should_send_bearer, stream_request_body,
 };
 use super::execute::{prepare_attempt, KeyWording, PrepareOptions};
 use super::*;
@@ -162,7 +162,7 @@ pub(super) struct StreamCallOutcome {
 /// 실제 스트리밍 호출(OpenAI 호환 업체). stream:true SSE를 읽어 delta를 콜백한다.
 /// usage 실측 청크는 usage에 누적한다(큰 쪽). 부분수신 뒤 오류는
 /// CallError로 돌려주며 호출 쪽이 텍스트 유무로 전환 금지 여부를 판단한다.
-fn real_stream_call(
+pub(super) fn real_stream_call(
     candidate: &Candidate,
     messages: &[ChatMessage],
     api_key: Option<&str>,
@@ -180,6 +180,15 @@ fn real_stream_call(
     }
     if let Err(e) = guard::check_model(candidate.def, &candidate.base_url, &candidate.model) {
         return Err(CallError::new(None, "COST_GUARD_BLOCKED", e).pre_send());
+    }
+    ensure_ollama_local(candidate)?;
+    // 확인하는 동안 취소됐으면 질문을 보내지 않는다.
+    if token.is_cancelled() {
+        return Ok(StreamCallOutcome {
+            cancelled: true,
+            sent: false,
+            finish_reason: None,
+        });
     }
     // 읽기 조각(per_read)은 취소 반영용이고, 무진행 판정은 첫 토큰·
     // 청크 간격 기준으로 따로 한다(T2). 전체 상한도 둔다.

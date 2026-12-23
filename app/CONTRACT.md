@@ -25,7 +25,7 @@ Tauri2+TypeScript, frontendDist=../dist, withGlobalTauri=true, invoke via window
  gemini=gemini-3.5-flash-lite, groq/nvidia/cerebras=openai/gpt-oss-120b(cerebras는 gpt-oss-120b), cloudflare=@cf/openai/gpt-oss-120b(+계정ID 자리표시자 차단),
  sambanova=gpt-oss-120b|gemma-4-31B-it, glm=glm-4.7-flash|glm-4.5-flash|glm-4.6v-flash(Flash 전부 무료 아님, 유료 glm-5.3-flash 명시 차단), cohere=command-a-03-2025,
  openrouter 업체 칸만 openrouter/free|<업체>/<모델>:free, custom=전 업체 정확 허용목록 합집합|openrouter/free만(임의 <업체>/<모델>:free 차단),
- ollama=로컬 모델만 허용하되 클라우드 모델명(:cloud 접미사·-cloud 접미사) 명시 차단(별칭·프록시 경유 클라우드는 탐지 불가), custom/cerebras confirm 없으면 COST_GUARD_BLOCKED, max_tokens=4096.
+ ollama=로컬 모델만 허용하되 클라우드 모델명(:cloud 접미사·-cloud 접미사) 명시 차단, 별칭으로 바꾼 클라우드 모델은 호출 직전 /api/show의 원격 표시(remote_host·remote_model)로 차단하고 확인하지 못하면 보내지 않음(별도 프록시 경유 클라우드는 탐지 불가), custom/cerebras confirm 없으면 COST_GUARD_BLOCKED, max_tokens=4096.
  허용목록을 통과해도 결제수단 등록 계정은 한도 초과·정책 변경 시 과금될 수 있고 프로그램은 계정 결제 상태를 알 수 없다(auto-charge-risk 경고, 매니페스트 폴백 시에도 유지)
 402=즉시비활성,429=60초쿨다운,401/403=비활성. 실제 키 호출 금지(테스트는 mock/단위시험만)
 분야24 코드: code:generate,code:debug,code:review,code:explain,game:design,game:content,game:art-prompt,
@@ -43,7 +43,7 @@ Tauri2+TypeScript, frontendDist=../dist, withGlobalTauri=true, invoke via window
 - 자동업데이트: 없음(0.6.0에서 빈 updater 설정 제거, 서명키 없음)
 
 ## 0.5.2 추가 (2026-12-18)
-- ollama_detect() -> {running,models[],models_truncated,cloud_excluded,version?,message?,mock} // 127.0.0.1:11434 /api/tags 조회(타임아웃 2초, 외부 호출 없음), 실패 시 Err가 아니라 running:false+message. models_truncated는 로컬 목록이 200개 상한에서 실제로 잘렸는지(정확히 200개·중복·제외 항목은 false, EL2)이고, cloud_excluded는 이름 패턴(:cloud/-cloud, name·model 양쪽 검사·표시 이름은 비어 있지 않은 첫 값)·원격 표시 필드 기준 클라우드 제외 개수이며, 이름 패턴 기준 차단이라 별칭으로 바꾼 클라우드 모델은 막지 못할 수 있다. 모의 모드는 mock:true 모의 결과
+- ollama_detect() -> {running,models[],models_truncated,cloud_excluded,version?,message?,mock} // 127.0.0.1:11434 /api/tags 조회(타임아웃 2초, 외부 호출 없음), 실패 시 Err가 아니라 running:false+message. models_truncated는 로컬 목록이 200개 상한에서 실제로 잘렸는지(정확히 200개·중복·제외 항목은 false, EL2)이고, cloud_excluded는 이름 패턴(:cloud/-cloud, name·model 양쪽 검사·표시 이름은 비어 있지 않은 첫 값)·원격 표시 필드 기준 클라우드 제외 개수이다. 모의 모드는 mock:true 모의 결과
 - provider_list 항목에 warnings[] 추가 // 매니페스트 warnings 코드(auto-charge-risk 등)를 업체 화면에 표시
 - 자동 전환(auto·스트리밍)은 조건부 업체(cerebras/custom)를 confirm이 있어도 후보에서 제외. 수동 사용은 동시 비교(compare, confirm 필수)와 provider_test(confirm 필수)로만 유지
 - 자동업데이트·서명: 당시에는 빈 구조만 유지(0.6.0에서 제거). 실배포·서명키 생성 금지. 설치파일은 미서명
