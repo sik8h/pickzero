@@ -4629,9 +4629,28 @@ fn provider_list_reuses_candidate_meta_without_reread_sz() {
     let s = state();
     s.provider_set_key("groq", "sk-test-9876", None, None, true)
         .unwrap();
-    let before = s.db.provider_state_read_calls_for_test();
-    let list = s.provider_list().unwrap();
-    let after = s.db.provider_state_read_calls_for_test();
+    // 설정 세대는 프로세스 전역이라 병렬로 도는 다른 시험이 올릴 수
+    // 있고, 그러면 provider_list가 규칙대로 다시 조회한다. 측정하는
+    // 동안 세대가 그대로였던 회차만 판정한다.
+    let generations = || -> Vec<u64> {
+        providers::PROVIDERS
+            .iter()
+            .map(|def| crate::chat::provider_config_generation(def.id))
+            .collect()
+    };
+    let mut quiet = None;
+    for _ in 0..200 {
+        let start = generations();
+        let before = s.db.provider_state_read_calls_for_test();
+        let list = s.provider_list().unwrap();
+        let after = s.db.provider_state_read_calls_for_test();
+        if generations() == start {
+            quiet = Some((before, after, list));
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (before, after, list) = quiet.expect("설정 세대가 그대로인 측정 구간이 없음");
     assert_eq!(
         after, before,
         "provider_list가 provider_state를 다시 조회하면 안 됨"
