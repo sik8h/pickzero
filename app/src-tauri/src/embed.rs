@@ -964,8 +964,59 @@ mod tests {
         }
     }
 
+    /// 동봉 자산이 없는 클론(공개본·CI)에서만 시험을 건너뛴다. 빠진
+    /// 파일이 없으면 항상 false라, 자산이 있는 트리에서는 로드 실패·
+    /// 해시 불일치가 그대로 시험 실패로 드러난다. 시험 출력 캡처에
+    /// 가려지지 않게 stderr에 직접 쓴다.
+    fn skip_without_assets(test: &str, files: &[(&str, Option<PathBuf>)]) -> bool {
+        use std::io::Write;
+        let missing: Vec<&str> = files
+            .iter()
+            .filter(|(_, path)| path.is_none())
+            .map(|(name, _)| *name)
+            .collect();
+        if missing.is_empty() {
+            return false;
+        }
+        let _ = writeln!(
+            std::io::stderr(),
+            "건너뜀 {test}: 자산 없음({}). app/tools/fetch_embed_assets.sh로 받으면 실행됩니다.",
+            missing.join(", ")
+        );
+        true
+    }
+
+    /// 3층 엔진 로드에 필요한 자산(load_engine과 같은 탐색).
+    fn engine_assets() -> [(&'static str, Option<PathBuf>); 3] {
+        [
+            ("onnxruntime 라이브러리", ort_lib_path()),
+            (
+                MODEL_FILE,
+                find_file(&[&format!("model/{MODEL_FILE}"), MODEL_FILE]),
+            ),
+            (
+                TOKENIZER_FILE,
+                find_file(&[&format!("model/{TOKENIZER_FILE}"), TOKENIZER_FILE]),
+            ),
+        ]
+    }
+
+    #[test]
+    fn skip_only_when_an_asset_is_missing() {
+        let here = Some(PathBuf::from("x"));
+        assert!(!skip_without_assets("자체 시험", &[]));
+        assert!(!skip_without_assets("자체 시험", &[("a", here.clone())]));
+        assert!(skip_without_assets(
+            "자체 시험",
+            &[("a", here), ("b", None)]
+        ));
+    }
+
     #[test]
     fn engine_loads_and_prototypes_build() {
+        if skip_without_assets("engine_loads_and_prototypes_build", &engine_assets()) {
+            return;
+        }
         assert!(is_available(), "모델·런타임 로드 실패");
         let ms = prototype_build_ms().expect("프로토타입 사전계산");
         eprintln!("프로토타입 762문장 사전계산: {ms}ms");
@@ -973,6 +1024,12 @@ mod tests {
 
     #[test]
     fn embedding_similarity_orders_related_first() {
+        if skip_without_assets(
+            "embedding_similarity_orders_related_first",
+            &engine_assets(),
+        ) {
+            return;
+        }
         let scores = embedding_scores("블로그에 올릴 글 제목을 추천해줘");
         assert_eq!(scores.len(), 24);
         let best = scores
@@ -986,6 +1043,9 @@ mod tests {
 
     #[test]
     fn embedding_is_unit_norm_and_deterministic() {
+        if skip_without_assets("embedding_is_unit_norm_and_deterministic", &engine_assets()) {
+            return;
+        }
         let a = embed("게임 밸런스 기획해줘").unwrap();
         let b = embed("게임 밸런스 기획해줘").unwrap();
         assert_eq!(a.len(), EMBED_DIM);
@@ -1000,6 +1060,9 @@ mod tests {
 
     #[test]
     fn batch_matches_single() {
+        if skip_without_assets("batch_matches_single", &engine_assets()) {
+            return;
+        }
         let texts = ["블로그 제목 추천해줘", "확률 계산해줘", "영어로 번역해줘"];
         let batch = embed_batch(&texts).unwrap();
         for (text, vector) in texts.iter().zip(batch.iter()) {
@@ -1035,7 +1098,13 @@ mod tests {
     fn bundled_ort_lib_matches_pinned_hash() {
         // DT2: env 변이 시험과 직렬화(경로 해석이 env에 흔들리지 않게).
         let _env = EnvGuard::lock_only();
-        let lib = ort_lib_path().expect("동봉 onnxruntime 라이브러리");
+        let Some(lib) = ort_lib_path() else {
+            skip_without_assets(
+                "bundled_ort_lib_matches_pinned_hash",
+                &[("onnxruntime 라이브러리", None)],
+            );
+            return;
+        };
         verify_ort_lib(&lib, EXPECTED_ORT_LIB_SHA256)
             .unwrap_or_else(|e| panic!("동봉 라이브러리 해시 대조 실패: {e}"));
     }
@@ -1044,17 +1113,41 @@ mod tests {
     fn bundled_model_tokenizer_vc_match_pinned_hashes() {
         // 0.6.2 L2: 동봉 모델·토크나이저·VC DLL 10종이 고정
         // 해시 상수와 일치해야 한다(상수 오타·파일 교체 감지).
-        let model =
-            find_file(&[&format!("model/{MODEL_FILE}"), MODEL_FILE]).expect("동봉 임베딩 모델");
-        verify_file_hash(&model, EXPECTED_MODEL_SHA256, "임베딩 모델").unwrap();
-        let tokenizer = find_file(&[&format!("model/{TOKENIZER_FILE}"), TOKENIZER_FILE])
-            .expect("동봉 토크나이저");
-        verify_file_hash(&tokenizer, EXPECTED_TOKENIZER_SHA256, "토크나이저").unwrap();
-        for (name, expected) in EXPECTED_VC_DLL_SHA256 {
-            let path = find_file(&[&format!("runtime/{name}"), name])
-                .unwrap_or_else(|| panic!("동봉 VC DLL {name}"));
-            verify_file_hash(&path, expected, "VC 런타임 DLL")
-                .unwrap_or_else(|e| panic!("{name}: {e}"));
+        // 파일마다 따로 본다: 있는 파일은 반드시 대조하고, 없는
+        // 파일만 건너뛴다.
+        let mut targets = vec![
+            (
+                MODEL_FILE,
+                find_file(&[&format!("model/{MODEL_FILE}"), MODEL_FILE]),
+                EXPECTED_MODEL_SHA256,
+                "임베딩 모델",
+            ),
+            (
+                TOKENIZER_FILE,
+                find_file(&[&format!("model/{TOKENIZER_FILE}"), TOKENIZER_FILE]),
+                EXPECTED_TOKENIZER_SHA256,
+                "토크나이저",
+            ),
+        ];
+        for &(name, expected) in EXPECTED_VC_DLL_SHA256 {
+            targets.push((
+                name,
+                find_file(&[&format!("runtime/{name}"), name]),
+                expected,
+                "VC 런타임 DLL",
+            ));
+        }
+        for (name, path, expected, label) in targets {
+            match path {
+                Some(path) => verify_file_hash(&path, expected, label)
+                    .unwrap_or_else(|e| panic!("{name}: {e}")),
+                None => {
+                    skip_without_assets(
+                        "bundled_model_tokenizer_vc_match_pinned_hashes",
+                        &[(name, None)],
+                    );
+                }
+            }
         }
     }
 
@@ -1116,12 +1209,14 @@ mod tests {
             !roots.iter().any(|root| root == &dir),
             "환경변수 폴더가 루트에 들어가면 안 된다: {roots:?}"
         );
-        // 해석된 경로는 고정 루트 아래여야 한다.
-        let resolved = resolved.expect("동봉 onnxruntime 라이브러리");
-        assert!(
-            roots.iter().any(|root| resolved.starts_with(root)),
-            "{resolved:?} not under {roots:?}"
-        );
+        // 해석된 경로는 고정 루트 아래여야 한다. 동봉 라이브러리가 없는
+        // 클론에서는 가짜 경로로 새지 않았는지만 위에서 확인한다.
+        if let Some(resolved) = resolved {
+            assert!(
+                roots.iter().any(|root| resolved.starts_with(root)),
+                "{resolved:?} not under {roots:?}"
+            );
+        }
     }
 
     /// 프로토타입 사전계산 파일 생성(수동 실행 전용).
@@ -1338,6 +1433,9 @@ mod tests {
 
     #[test]
     fn telemetry_disabled_before_dll_load() {
+        if skip_without_assets("telemetry_disabled_before_dll_load", &engine_assets()) {
+            return;
+        }
         assert!(is_available(), "모델·런타임 로드 실패");
         assert_eq!(
             std::env::var("ORT_DISABLE_TELEMETRY").as_deref(),
@@ -1348,6 +1446,9 @@ mod tests {
 
     #[test]
     fn long_input_is_truncated_not_fatal() {
+        if skip_without_assets("long_input_is_truncated_not_fatal", &engine_assets()) {
+            return;
+        }
         let long = "긴 문서 내용입니다. ".repeat(2000);
         let vector = embed(&long).expect("긴 입력 임베딩");
         assert_eq!(vector.len(), EMBED_DIM);

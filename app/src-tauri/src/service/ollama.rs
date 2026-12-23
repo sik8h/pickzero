@@ -7,20 +7,6 @@ pub(super) const OLLAMA_DETECT_BASE: &str = "http://127.0.0.1:11434";
 /// 감지 타임아웃. 로컬 응답이 없으면 화면을 오래 막지 않게 짧게 잡는다.
 const OLLAMA_DETECT_TIMEOUT_SECS: u64 = 2;
 
-/// 감지 응답 항목이 원격(클라우드) 모델임을 스스로 표시하는지 본다.
-/// 원격 호스트·원격 모델명을 담은 필드가 비어 있지 않게 있으면
-/// 이름이 별칭으로 바뀌어 있어도 클라우드로 취급해 제외한다.
-/// 그런 필드가 없는 응답에서는 이름 패턴 판정만 남는다.
-fn ollama_remote_marked(item: &serde_json::Value) -> bool {
-    const REMOTE_FIELDS: &[&str] = &["remote_host", "remote_model", "remoteHost", "remoteModel"];
-    REMOTE_FIELDS.iter().any(|field| match item.get(field) {
-        Some(serde_json::Value::String(s)) => !s.trim().is_empty(),
-        Some(serde_json::Value::Bool(b)) => *b,
-        Some(serde_json::Value::Null) | None => false,
-        Some(_) => true,
-    })
-}
-
 /// 항목의 표시 이름: name·model 중 비어 있지 않은 첫 값(EL2).
 /// name이 빈 문자열이면 model로 넘어간다(종전에는 빈 name이
 /// model을 가려 항목이 사라졌다).
@@ -48,9 +34,8 @@ fn ollama_cloud_named(item: &serde_json::Value) -> bool {
 /// /api/tags 응답에서 로컬 모델 이름 목록·클라우드 제외 개수·
 /// 200개 절단 여부를 뽑는다. 형식이 다르면 None. 제외 판정은
 /// 이름 패턴(:cloud/-cloud, 저장·호출 가드와 같은 규칙, name·model
-/// 양쪽)과 원격 표시 필드 두 가지다. 이름 패턴 기준 차단은
-/// 별칭으로 바꾼 클라우드 모델까지 막지는 못하므로, 화면·
-/// 매니페스트 문구도 그 한계를 함께 알린다. 절단은 상한을 넘는
+/// 양쪽)과 원격 표시 필드(guard::ollama_remote_marked, 호출 직전
+/// 확인과 같은 규칙) 두 가지다. 절단은 상한을 넘는
 /// 고유 로컬 모델이 실제로 있을 때만 true다(정확히 200개·중복·
 /// 제외 항목은 절단이 아니다, EL2).
 pub(super) fn parse_ollama_tags(value: &serde_json::Value) -> Option<(Vec<String>, usize, bool)> {
@@ -63,7 +48,7 @@ pub(super) fn parse_ollama_tags(value: &serde_json::Value) -> Option<(Vec<String
     let mut unnamed_excluded = 0usize;
     for item in items {
         let name = ollama_item_name(item);
-        if ollama_cloud_named(item) || ollama_remote_marked(item) {
+        if ollama_cloud_named(item) || crate::guard::ollama_remote_marked(item) {
             match name {
                 // 대소문자만 다른 중복은 한 번만 센다(과대 계수 해소).
                 Some(name) => {

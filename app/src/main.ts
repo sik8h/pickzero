@@ -216,7 +216,7 @@ const billingCheckLabel = (p: Provider): string => {
       "(무료가 보장되지 않는 조건부 업체라 호출마다 과금될 수 있고, 이 프로그램은 결제 상태를 알 수 없습니다.)";
   return "업체 화면에서 다음 중 하나를 확인했습니다. ① 이 계정에 결제수단이 등록돼 있지 않음, " +
     "또는 ② 결제수단이 등록돼 있어 과금 상한·알림을 설정함. " +
-    "(결제수단이 있으면 무료 한도 초과·조건 변경 시 업체 정책에 따라 과금될 수 있고, " +
+    "(결제수단이 있으면 무료 한도 안이라도 업체 요금제·조건에 따라 과금될 수 있고, " +
     "이 프로그램은 결제 상태를 알 수 없습니다.)";
 };
 /** 매니페스트 warnings 코드를 업체 화면 문구로 바꿉니다(0.5.2). */
@@ -233,7 +233,7 @@ const WARNING_LABELS: Record<string, string> = {
   "korea-signup-unverified": "한국 가입 미확인",
   "expiry-90d": "90일 만료 주의",
   "expiry-30d": "30일 만료 주의",
-  "cloud-model-blocked": "클라우드 모델 이름 패턴 차단(별칭은 막지 못할 수 있음)",
+  "cloud-model-blocked": "클라우드 모델 차단(이름 패턴·호출 직전 원격 표시 확인)",
   "korea-payment-unverified": "한국 결제 미확인",
 };
 // 로컬 판정 정본: 프론트 전 게이트는 이 함수 하나로 봅니다.
@@ -4705,7 +4705,7 @@ function compareConfirmText(
   // 보이지 않게 업체명을 따로 고지합니다(CO2 결함2).
   const autoCharge = t.sendable.filter(hasAutoChargeRisk);
   const autoChargeNote = autoCharge.length
-    ? ` 자동 과금 위험 업체(${autoCharge.map((p) => p.name).join(", ")})가 포함돼 있어, 결제수단이 등록된 계정은 무료 한도 초과·조건 변경 시 업체 정책에 따라 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.`
+    ? ` 자동 과금 위험 업체(${autoCharge.map((p) => p.name).join(", ")})가 포함돼 있어, 결제수단이 등록된 계정은 무료 한도 안이라도 업체 요금제·조건에 따라 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.`
     : "";
   const excluded = t.excluded.length
     ? ` 호출 불가 업체(${t.excluded.map(providerExcludedText).join(", ")})는 호출하지 않고 제외됩니다.`
@@ -5768,7 +5768,7 @@ async function renderHome(): Promise<void> {
         ? ` · 지금 호출 불가 ${unavailableList.length}개(${unavailableList.map(providerExcludedText).join(", ")})는 자동 전환·동시 비교 모두에서 제외됩니다`
         : "")
       + (usableAutoCharge.length
-        ? ` · 자동 과금 위험 업체(${usableAutoCharge.map((p) => p.name).join(", ")})는 결제수단이 등록된 계정에서 무료 한도 초과·조건 변경 시 과금될 수 있고, 이 프로그램은 계정의 결제 상태를 알 수 없습니다`
+        ? ` · 자동 과금 위험 업체(${usableAutoCharge.map((p) => p.name).join(", ")})는 결제수단이 등록된 계정에서 무료 한도 안이라도 업체 요금제·조건에 따라 과금될 수 있고, 이 프로그램은 계정의 결제 상태를 알 수 없습니다`
         : "")
       + ". 분야는 자동으로 골라집니다.";
   $("screen").innerHTML = `
@@ -5853,7 +5853,7 @@ async function renderHome(): Promise<void> {
     <p class="field u-field-label u-mt14" id="home-mode-label">사용 방식</p>
     <div class="radio-row" role="radiogroup" aria-labelledby="home-mode-label">
       <label class="radio-card"><input type="radio" name="home-mode" value="auto" ${homeMode === "auto" ? "checked" : ""}>
-        <strong>자동 전환</strong><small>되는 무료 AI부터 순서대로 답합니다. 한도에 걸리면 다음 AI로 바꿉니다. 조건부 업체(Cerebras·직접 입력)는 자동 전환에서 제외됩니다. 다만 조건부가 아닌 업체도 자동 과금 위험이 있어, 결제수단이 등록된 계정은 무료 한도 초과·조건 변경 시 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.</small></label>
+        <strong>자동 전환</strong><small>되는 무료 AI부터 순서대로 답합니다. 한도에 걸리면 다음 AI로 바꿉니다. 조건부 업체(Cerebras·직접 입력)는 자동 전환에서 제외됩니다. 다만 조건부가 아닌 업체도 자동 과금 위험이 있어, 결제수단이 등록된 계정은 무료 한도 안이라도 업체 요금제·조건에 따라 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.</small></label>
       <label class="radio-card"><input type="radio" name="home-mode" value="compare" ${homeMode === "compare" ? "checked" : ""}>
         <strong>동시 비교</strong><small>지금 보낼 수 있는 연결된 AI에게 동시에 보내 한도를 한 번에 씁니다. 보내기 직전에 업체 상태를 다시 조회해 확인 창에서 대상을 알려줍니다. 이어묻기 맥락·업체 고정은 적용되지 않고 결과는 대화에 추가되지 않습니다.${conditionalList.length ? ` 조건부 업체(${esc(conditionalList.map((p) => p.name).join(", "))})가 포함되며 무료가 보장되지 않아 과금될 수 있습니다.` : " 조건부 업체가 없어도 무료가 보장되지는 않습니다."}${usableAutoCharge.length ? ` 자동 과금 위험 업체(${esc(usableAutoCharge.map((p) => p.name).join(", "))})는 결제수단 등록 시 과금될 수 있습니다.` : ""}${unavailableList.length ? ` 호출 불가 업체(${esc(unavailableList.map((p) => p.name).join(", "))})는 제외됩니다.` : ""}</small></label>
     </div>
@@ -8025,7 +8025,7 @@ async function renderProviders(): Promise<void> {
         ${isOllamaLocal(p) ? `<div class="banner u-my8">
           <strong>내 PC Ollama 등록 절차·자동 감지(예외 칸)</strong>
           <ol class="small u-ol">
-            <li>Ollama를 설치·실행하고 로컬 모델을 내려받아 주세요. 클라우드 모델은 감지 목록에서는 이름 패턴(:cloud·-cloud)과 원격 표시 필드 기준으로 제외되고, 저장·호출 차단은 이름 패턴 기준으로만 합니다. 그래서 원격 표시만 있거나 별칭으로 바꾼 클라우드 모델을 직접 입력하면 막지 못할 수 있으니, 내 PC 주소를 거쳐도 외부 전송·과금 경로가 될 수 있어 로컬 설치 모델만 등록해 주세요.</li>
+            <li>Ollama를 설치·실행하고 로컬 모델을 내려받아 주세요. 클라우드 모델은 감지 목록에서는 이름 패턴(:cloud·-cloud)과 원격 표시 필드 기준으로 제외되고, 저장할 때는 이름 패턴으로 차단합니다. 별칭으로 바꾼 클라우드 모델을 직접 입력하면 저장은 될 수 있지만, 호출 직전에 Ollama의 원격 표시를 확인해 막고 확인하지 못해도 질문을 보내지 않습니다. 클라우드 모델은 내 PC 주소를 거쳐도 외부 전송·과금 경로이니 로컬 설치 모델만 등록해 주세요.</li>
             <li>자동 감지는 기본 주소(127.0.0.1:11434)만 확인합니다. 저장된 주소가 다른 포트·localhost이면 감지 결과와 실제 호출 대상이 다를 수 있으며, 감지 성공이 저장된 설정으로 호출된다는 뜻은 아닙니다. 모델 칩을 누르면 주소 칸도 기본 주소로 바뀌므로, 다른 포트를 쓰려면 칩을 누른 뒤 주소를 다시 고쳐 저장해 주세요.</li>
             <li>주소 경로는 자유이지만 보통 http://127.0.0.1:11434/v1 형태여야 하며, 이 프로그램은 그 뒤에 /chat/completions를 붙입니다. 기본 주소(http://127.0.0.1:11434/v1)와 다른 주소(다른 포트·https·localhost 표기 등)는 저장 전에 한 번 더 확인합니다.</li>
             <li>키: 비워도 됩니다. 비워 저장하면 옛 키가 삭제됩니다. 순서: 감지 또는 직접 입력 → 저장 → 테스트(로컬 호출이라 업체 한도는 쓰지 않지만 내 PC 자원을 씁니다).</li>
@@ -8867,7 +8867,7 @@ async function renderQuota(): Promise<void> {
         : "오늘 남은 횟수를 셀 수 있는 업체가 없습니다"}${lastRefreshFailed ? " (부분 실패 · 아래 부분별 조회 시각 기준)" : ""}</h2>
     ${statusFreshnessBanner()}
     ${quotasCacheAt ? `<p class="muted small">한도 조회 시각: ${esc(formatClock(quotasCacheAt))} (화면을 오갈 때 ${Math.round(STATUS_CACHE_TTL_MS / 1000)}초 안이면 다시 조회하지 않습니다. 최신값은 아래 "다시 확인"을 눌러 주세요. 보내기 직전 한도 검사는 이 표시와 무관하게 새로 합니다.)</p>` : ""}
-    ${sum.includesAutoCharge ? `<p class="banner"><strong>자동 과금 위험:</strong> 합산에 포함된 업체 중 결제수단이 등록된 계정은 무료 한도 초과·조건 변경 시 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.</p>` : ""}
+    ${sum.includesAutoCharge ? `<p class="banner"><strong>자동 과금 위험:</strong> 합산에 포함된 업체 중 결제수단이 등록된 계정은 무료 한도 안이라도 업체 요금제·조건에 따라 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.</p>` : ""}
     <p class="muted small">지금 자동 전환으로 쓸 수 있는 업체만 합산했습니다${sum.includesSelfCap ? " (자체 상한 포함)" : ""}.
       분당·하루 토큰·월간 요청·월간 토큰·누적 토큰 등 다른 한도에 도달했거나, 토큰 여유분이 가장 작은 질문의 최소 사전검사 예약(입력 최소 1토큰+메시지 오버헤드 8토큰+출력 예약 4,096토큰=4,105토큰)보다 적어 어떤 질문도 막히는 업체는 합산에서 빼고 아래에 사유를 표시합니다.
       각 한도 항목 뒤의 괄호는 근거 구분입니다: 공식 한도는 업체 공개값, 자체 상한은 공식값이 아닌 이 프로그램의 보수 상한, 보수값은 공식 표기 충돌로 확정값이 아닌 값(Groq)과 공식 모델별 수치를 업체 합산으로 보수 적용한 값(SambaNova), 미확인은 업체가 공개하지 않은 항목입니다.
@@ -9280,7 +9280,7 @@ async function renderCompare(): Promise<void> {
         ? `그중 조건부 업체(${esc(conditionalSendable.map((p) => p.name).join(", "))})는 무료가 보장되지 않아 호출마다 과금될 수 있습니다.`
         : "조건부 업체는 포함돼 있지 않지만, 그것만으로 무료가 보장되지는 않습니다."}
       ${autoChargeSendable.length
-        ? `자동 과금 위험 업체(${esc(autoChargeSendable.map((p) => p.name).join(", "))})가 포함돼 있어, 결제수단이 등록된 계정은 무료 한도 초과·조건 변경 시 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.`
+        ? `자동 과금 위험 업체(${esc(autoChargeSendable.map((p) => p.name).join(", "))})가 포함돼 있어, 결제수단이 등록된 계정은 무료 한도 안이라도 업체 요금제·조건에 따라 과금될 수 있습니다. 이 프로그램은 계정의 결제 상태를 알 수 없습니다.`
         : ""}
       ${excluded.length
         ? `호출 불가 업체(${esc(excluded.map(providerExcludedText).join(", "))})는 호출하지 않고 제외 사유와 함께 차단으로 표시됩니다.`
@@ -10624,7 +10624,7 @@ function renderWizardStep(step: number): void {
       ${isOllamaLocal(p) ? `<ol>
         <li>아래 설치 페이지 주소 링크는 현재 버전에서는 눌러도 창이 열리지 않을 수 있습니다(무반응일 수 있음). 링크 아래에 적힌 주소를 브라우저 주소창에 직접 입력해 Ollama를 내 PC에 설치하세요.</li>
         <li>Ollama를 실행하고 쓸 로컬 모델을 내려받아 두세요. 로그인과 API 키 발급은 필요 없습니다.</li>
-        <li>아래 자동 감지로 내 PC(127.0.0.1:11434)의 로컬 모델을 찾거나, 모델명을 직접 입력하세요. 클라우드 모델은 감지 목록에서는 이름 패턴(:cloud·-cloud)과 원격 표시 필드 기준으로 제외되며, 저장·호출 차단은 이름 패턴 기준이라 원격 표시만 있거나 별칭으로 바꾼 모델은 직접 입력 시 막지 못할 수 있습니다. 외부 전송·과금 경로가 될 수 있으니 로컬 설치 모델만 등록해 주세요. 저장 주소가 기본 주소(http://127.0.0.1:11434/v1)와 다르면(다른 포트·https·localhost 등) 저장 전에 한 번 더 확인합니다.</li>
+        <li>아래 자동 감지로 내 PC(127.0.0.1:11434)의 로컬 모델을 찾거나, 모델명을 직접 입력하세요. 클라우드 모델은 감지 목록에서는 이름 패턴(:cloud·-cloud)과 원격 표시 필드 기준으로 제외되며, 직접 입력한 모델은 저장할 때 이름 패턴으로, 호출 직전에 Ollama의 원격 표시로 확인해 막습니다. 외부 전송·과금 경로가 될 수 있으니 로컬 설치 모델만 등록해 주세요. 저장 주소가 기본 주소(http://127.0.0.1:11434/v1)와 다르면(다른 포트·https·localhost 등) 저장 전에 한 번 더 확인합니다.</li>
         <li>키 칸은 비워 둔 채 아래 버튼을 눌러 설정을 저장하세요. 저장만으로는 Ollama가 실행 중인지 확인한 것이 아닙니다.</li>
       </ol>` : `<ol>
         <li>아래 발급 페이지 주소 링크는 현재 버전에서는 눌러도 창이 열리지 않을 수 있습니다(무반응일 수 있음). 링크 아래에 적힌 주소를 브라우저 주소창에 직접 입력해 주세요.</li>
@@ -11174,7 +11174,7 @@ async function renderHelp(): Promise<void> {
           <td>${esc(p.note)}</td></tr>`).join("")}
         </tbody></table></div>
       <p>자동 과금 위험으로 표시된 업체는 조건부가 아니어도, 결제수단이 등록된
-        계정에서는 무료 한도 초과·조건 변경 시 과금될 수 있습니다.
+        계정에서는 무료 한도 안이라도 업체 요금제·조건에 따라 과금될 수 있습니다.
         이 프로그램은 계정의 결제 상태를 알 수 없습니다.</p>`
     : `<p>업체 목록을 불러오지 못해 업체별 경고를 표시할 수 없습니다.
         AI 연결 화면의 업체 카드에서 각 업체의 경고와 안내를 확인해 주세요.</p>`;
@@ -11336,7 +11336,7 @@ async function renderHelp(): Promise<void> {
         <strong>계정 ID</strong>도 입력해야 호출 주소가 완성돼 저장할 수 있습니다.</li>
       <li><strong>내 PC Ollama</strong>: 3단계에서 내 PC(127.0.0.1:11434) 실행 여부와
         로컬 모델을 자동 감지합니다. 감지된 모델 이름을 누르거나 모델명을 직접 입력해
-        저장하세요. 클라우드 모델은 감지 목록에서는 이름 패턴(:cloud·-cloud)과 원격 표시 필드 기준으로 제외되며, 저장·호출 차단은 이름 패턴 기준이라 원격 표시만 있거나 별칭으로 바꾼 모델은 직접 입력 시 막지 못할 수 있습니다.
+        저장하세요. 클라우드 모델은 감지 목록에서는 이름 패턴(:cloud·-cloud)과 원격 표시 필드 기준으로 제외되며, 직접 입력한 모델은 저장할 때 이름 패턴으로, 호출 직전에 Ollama의 원격 표시로 확인해 막습니다.
         감지에 성공해 로컬 모델 목록을 받은 경우에는 그 목록에 없는 모델명은
         저장되지 않으니, 목록에서 고르거나 모델을 내려받은 뒤 다시 감지해 주세요.
         <strong>감지 목록은 로컬 모델 최대 200개까지만 표시합니다.</strong>
@@ -11585,8 +11585,8 @@ async function renderHelp(): Promise<void> {
       입력은 제품 개선·사람 검토에 쓰일 수 있고, OpenRouter 무료 모델은 운영용이
       아니며, NVIDIA·SambaNova는 실험용이고 NVIDIA에는 기밀을 입력하면 안 됩니다.
       Cohere Trial은 상업 사용이 불가하고, Cerebras는 결제수단이 필요하며 체험이
-      30일 뒤 만료됩니다. Ollama는 설치 모델 라이선스를 확인해야 하고, 클라우드 모델 감지 제외는 이름 패턴과 원격 표시 필드 기준이고 저장·호출 차단은 이름 패턴 기준이라, 원격 표시만 있거나 별칭으로 바꾼 클라우드 모델은 직접 입력 시 막지 못할 수
-      있으니 로컬 설치 모델만 등록해 주세요.</p>
+      30일 뒤 만료됩니다. Ollama는 설치 모델 라이선스를 확인해야 하고, 클라우드 모델은 감지 목록에서 빼고, 저장할 때는 이름 패턴으로, 호출 직전에는 Ollama의 원격 표시로 확인해 막습니다.
+      로컬 설치 모델만 등록해 주세요.</p>
     ${providerWarningsTable}`)}
   ${section("한도", `
     <p>무료 AI마다 하루·분당 쓸 수 있는 횟수가 정해져 있습니다.

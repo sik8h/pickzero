@@ -12,6 +12,12 @@ PickZero 자체 코드와 자체 제작 아이콘은 MIT License(`LICENSE`)로 �
 - 출처: https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2
 - 라이선스: Apache License 2.0
 - 동봉 파일: `model_quint8_avx2.onnx`, `tokenizer.json` (공식 저장소 원본, 무수정)
+- 소스 저장소에 있는 모델 저장소 유래 설정 파일 4개
+  (`app/src-tauri/resources/model/`): `config.json`,
+  `pooling_config.json`, `special_tokens_map.json`,
+  `tokenizer_config.json`. 같은 모델의 구성 정보로 위 라이선스가
+  적용됩니다. 설치파일에는 동봉하지 않습니다. 공식 저장소 원본과
+  바이트가 같은지는 미확인입니다.
 - 원문·해시·크기: `app/src-tauri/licenses/Apache-2.0.txt`,
   `app/src-tauri/licenses/MODEL_NOTICE.md`,
   설치 폴더의 `licenses/GRANITE_MODEL_LICENSE.txt`
@@ -76,7 +82,7 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
 ## 4. Rust 크레이트 (직접 의존성)
 
 버전은 `app/src-tauri/Cargo.lock` 고정값, 라이선스는 각 크레이트의
-`Cargo.toml` 선언을 로컬 레지스트리 캐시에서 실측한 값입니다.
+`Cargo.toml` 선언값입니다(2026-12-23 crates.io에서 재확인).
 직접 의존성은 `app/src-tauri/Cargo.toml` 기준 13종(빌드 전용 1종,
 일반 9종, Windows 전용 3종)이며 아래 표가 그 전종입니다.
 
@@ -101,24 +107,22 @@ DLL 바이너리는 소스 저장소에 넣지 않고 공식 릴리스에서 받
 - SQLite 본체: `rusqlite`의 `bundled` 기능으로 `libsqlite3-sys`가 동봉한
   SQLite 3.55.0 amalgamation을 컴파일해 링크합니다. SQLite는 저작자가
   퍼블릭 도메인으로 헌정한 소프트웨어입니다(동봉 소스 머리말의 blessing 고지).
-- 전이 의존성 수치(2026-12-19 재계산, 재현 스크립트
-  `app/tools/recount_crate_licenses.py`): `Cargo.lock` 전체 패키지는
-  자체 패키지 `pickzero`를 포함해 516개, 제3자 패키지는 515개입니다.
-  이 중 로컬 레지스트리 캐시(`~/.cargo/registry`)에서 라이선스 선언을
-  실측 확인한 것은 405개이고, 캐시에 없어 확인하지 못한 110개는
-  미확인입니다(대부분 타 플랫폼·타깃 전용 패키지이며, 미확인 전종
-  목록은 위 스크립트 출력으로 재현할 수 있습니다). 이전 문서의
-  "506개 확인·9개 미확인" 수치는 현재 캐시로는 재현되지 않아
-  위 실측값으로 정정했습니다.
-- 확인분 405개의 라이선스 선언 분포(주요): MIT OR Apache-2.0 186,
-  MIT 94, Apache-2.0 OR MIT 46, Unicode-3.0 18(ICU 계열),
-  MIT/Apache-2.0 12, MPL-2.0 5, Apache-2.0 4, Unlicense OR MIT 4,
-  그 밖은 BSD·ISC·Zlib·CDLA-Permissive-2.0(webpki-roots, Mozilla
-  루트 인증서 데이터) 등 소수입니다. 전체 분포는 위 스크립트
-  출력이 기준입니다.
-- MPL-2.0 선언 크레이트는 확인분 기준 5종 전종을 명명합니다.
+- 전이 의존성 수치(2026-12-23): `Cargo.lock` 전체 패키지는 자체
+  패키지 `pickzero`를 포함해 516개, 제3자 패키지는 515개입니다.
+  515개 전부의 라이선스 선언을 crates.io API에서 잠긴 버전 그대로
+  조회해 확인했습니다(미확인 0개). 확인한 것은 각 크레이트가 선언한
+  라이선스 식별자이며, 소스 안의 라이선스 원문까지 대조한 것은
+  아닙니다. `app/tools/recount_crate_licenses.py`는 로컬 레지스트리
+  캐시에 받아 둔 크레이트만 셉니다.
+- 라이선스 선언 분포(주요): MIT OR Apache-2.0 241, MIT 115,
+  Apache-2.0 OR MIT 49, MIT/Apache-2.0 18, Unicode-3.0 18(ICU 계열),
+  Zlib OR Apache-2.0 OR MIT 15, MPL-2.0 5, Apache-2.0 5, 그 밖은
+  BSD·ISC·Zlib·Unlicense 계열과 CDLA-Permissive-2.0(webpki-roots,
+  Mozilla 루트 인증서 데이터) 등 소수입니다. GPL 계열만 선언한
+  크레이트는 없습니다(`r-efi` 2개 버전은 MIT·Apache-2.0·
+  LGPL-2.1-or-later 중 선택).
+- MPL-2.0 선언 크레이트는 아래 5종이 전부입니다.
   소스는 각 crates.io 페이지에서 같은 버전으로 받을 수 있습니다.
-  미확인 110개 안에 MPL-2.0 선언이 더 있는지는 미확인입니다.
   - `cssparser` 0.38.0 — https://crates.io/crates/cssparser/0.38.0
   - `cssparser-macros` 0.7.1 — https://crates.io/crates/cssparser-macros/0.7.1
   - `dtoa-short` 0.3.5 — https://crates.io/crates/dtoa-short/0.3.5

@@ -317,6 +317,80 @@ pub(super) fn should_send_bearer(
         && api_key.is_some_and(|key| !key.is_empty())
 }
 
+/// Ollama 원격 확인 전체 타임아웃(초). 로컬 조회라 짧게 잡되, 모델을
+/// 불러오는 중이어도 답할 여유를 둔다.
+const OLLAMA_SHOW_TIMEOUT_SECS: u64 = 10;
+/// `/api/show` 응답 읽기 상한(바이트). 라이선스·텐서 목록이 들어 있어
+/// 감지 응답보다 크게 잡는다. 넘으면 확인 실패로 본다.
+const OLLAMA_SHOW_MAX_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Ollama 원격 확인용 공유 에이전트. 일반 호출과 같은 리졸버 가드를
+/// 쓰고 프록시·리다이렉트를 끈다.
+fn shared_ollama_show_agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        guarded_agent(
+            ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(OLLAMA_SHOW_TIMEOUT_SECS)))
+                .timeout_connect(Some(Duration::from_secs(CONNECT_TIMEOUT_SECS)))
+                .http_status_as_error(false)
+                .proxy(None)
+                .max_redirects(0)
+                .build(),
+        )
+    })
+}
+
+/// OpenAI 호환 주소(`.../v1`)에서 Ollama 자체 API 주소를 만든다.
+pub(super) fn ollama_show_url(base_url: &str) -> String {
+    let base = base_url.trim_end_matches('/');
+    let root = base.strip_suffix("/v1").unwrap_or(base);
+    format!("{}/api/show", root.trim_end_matches('/'))
+}
+
+/// 질문을 보내기 전에 Ollama에 모델 정보를 물어, 별칭으로 이름을 바꾼
+/// 클라우드 모델을 막는다. 이 조회에는 모델명만 보내고 질문은 넣지
+/// 않는다. 확인하지 못하면 로컬로 단정하지 않고 보내지 않는다. 다른
+/// 업체는 검사 대상이 아니다.
+pub(super) fn ensure_ollama_local(candidate: &Candidate) -> Result<(), CallError> {
+    if candidate.def.id != "ollama" {
+        return Ok(());
+    }
+    let unverified = || {
+        CallError::new(
+            None,
+            "NETWORK",
+            format!(
+                "{} 모델이 로컬 설치 모델인지 확인하지 못해 질문을 보내지 않았습니다. Ollama가 켜져 있는지와 저장한 주소를 확인해 주세요.",
+                candidate.def.name
+            ),
+        )
+        .pre_send()
+    };
+    let url = ollama_show_url(&candidate.base_url);
+    let mut response = shared_ollama_show_agent()
+        .post(&url)
+        .send_json(serde_json::json!({"model": candidate.model}))
+        .map_err(|_| unverified())?;
+    let status = response.status().as_u16();
+    let body = response
+        .body_mut()
+        .with_config()
+        .limit(OLLAMA_SHOW_MAX_BYTES)
+        .read_to_string()
+        .map_err(|_| unverified())?;
+    match guard::ollama_show_verdict(status, &body) {
+        guard::OllamaShowVerdict::NotRemote => Ok(()),
+        guard::OllamaShowVerdict::Remote => Err(CallError::new(
+            None,
+            "COST_GUARD_BLOCKED",
+            "비용 방지: Ollama가 이 모델을 원격(클라우드) 모델로 표시해 질문을 보내지 않았습니다. 이름을 바꿔도 Ollama Cloud로 전송되며 사용량 과금 대상입니다. 로컬 설치 모델로 바꿔 주세요.",
+        )
+        .pre_send()),
+        guard::OllamaShowVerdict::Unverified => Err(unverified()),
+    }
+}
+
 /// 실제 호출. openai-compat와 cohere 전용 경로를 나눈다.
 /// 키를 보내기 직전에 호스트·모델을 다시 검사한다(C1 호출 시 재검사).
 /// api_key는 호출 직전에 해당 업체만 읽은 원문이며 여기서만 쓴다.
@@ -328,6 +402,7 @@ pub fn real_call(
     if let Err(e) = guard::check_model(candidate.def, &candidate.base_url, &candidate.model) {
         return Err(CallError::new(None, "COST_GUARD_BLOCKED", e).pre_send());
     }
+    ensure_ollama_local(candidate)?;
     let agent = shared_call_agent();
     let base = candidate.base_url.trim_end_matches('/');
     let url = match candidate.def.executor {
