@@ -8,7 +8,8 @@
 #     zip에서 lib/onnxruntime.dll만 추출 (MIT).
 #   - prototype_embeddings.bin: 다운로드 대상 아님. 프로토타입 문장으로
 #     로컬 생성한다(cargo test --lib write_prototype_embeddings -- --ignored).
-#     이 스크립트는 해시 검사만 한다.
+#     이 스크립트는 파일이 있으면 해시를 검사하고, 없으면 건너뛴다
+#     (공개본 빌드는 app/src-tauri/tauri.public.conf.json 으로 뺀다).
 #   - VC++ 런타임 DLL 10종: 기본은 해시 검사만. --with-vc를 주면 Visual
 #     Studio 채널 매니페스트에서 공식 CRT Redist 패키지(vsix)를 받아
 #     추출을 시도한다(미실행 검증 — 실패하면 수동 확보로 돌아간다).
@@ -163,9 +164,13 @@ fetch_one() { # 상대경로 URL 해시 크기
   if [ "$state" = ok ] && { [ "$FORCE" = 0 ] || [ "$VERIFY_ONLY" = 1 ]; }; then
     echo "OK(기존) $rel"; return
   fi
+  if [ "$state" = missing ] && [ -z "$url" ]; then
+    echo "없음 $rel — 공개본은 cargo tauri build 에 --config src-tauri/tauri.public.conf.json 을 붙여 빼고 빌드합니다."
+    return
+  fi
   if [ "$VERIFY_ONLY" = 1 ] || [ -z "$url" ]; then
     echo "FAIL $rel 상태=$state (기대 SHA-256 $want)" >&2
-    [ -z "$url" ] && echo "  로컬 생성물입니다: cargo test --lib write_prototype_embeddings -- --ignored 로 재생성하세요." >&2
+    [ -z "$url" ] && echo "  로컬 생성물입니다. 원본 파일이 없으면 이 파일을 지우고 --config src-tauri/tauri.public.conf.json 으로 빌드하세요." >&2
     FAIL=1; return
   fi
   mkdir -p "$(dirname "$path")"
@@ -206,23 +211,43 @@ fetch_vc() {
     return 0
   fi
   echo "VC 런타임 확보 시도: $pkg (미실행 검증 경로)" >&2
-  local tmpdir vsix_url
+  local tmpdir manifest_url vsix_url
   tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/pickzero-vc.XXXXXX")" || return 1
   if ! download "$channel" "$tmpdir/channel.json" 16777216 120; then
     echo "FAIL VC 채널 매니페스트 다운로드 실패" >&2
     rm -rf "$tmpdir"; return 1
   fi
-  if ! vsix_url="$(python3 - "$tmpdir/channel.json" "$pkg" <<'PYEOF'
+  # 채널 매니페스트에는 패키지 목록이 없고, 패키지 목록(vsman)의 주소만 있다.
+  if ! manifest_url="$(python3 - "$tmpdir/channel.json" <<'PYEOF'
 import json, sys
-data = json.load(open(sys.argv[1], encoding="utf-8"))
+data = json.load(open(sys.argv[1], encoding="utf-8-sig"))
 for item in data.get("channelItems", []):
-    for p in item.get("packages", []):
-        if p.get("id") == sys.argv[2]:
-            for payload in p.get("payloads", []):
-                url = payload.get("url", "")
-                if not url.startswith("https://"):
-                    raise SystemExit("vsix 주소가 https가 아님: " + url)
-                print(url); raise SystemExit
+    if item.get("id") == "Microsoft.VisualStudio.Manifests.VisualStudio":
+        for payload in item.get("payloads", []):
+            url = payload.get("url", "")
+            if not url.startswith("https://"):
+                raise SystemExit("패키지 목록 주소가 https가 아님: " + url)
+            sys.stdout.write(url); raise SystemExit
+raise SystemExit("채널 매니페스트에서 패키지 목록 주소를 찾지 못함")
+PYEOF
+)"; then
+    echo "FAIL VC 패키지 목록 주소를 찾지 못함" >&2
+    rm -rf "$tmpdir"; return 1
+  fi
+  if ! download "$manifest_url" "$tmpdir/packages.json" 134217728 600; then
+    echo "FAIL VC 패키지 목록 다운로드 실패" >&2
+    rm -rf "$tmpdir"; return 1
+  fi
+  if ! vsix_url="$(python3 - "$tmpdir/packages.json" "$pkg" <<'PYEOF'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+for p in data.get("packages", []):
+    if p.get("id") == sys.argv[2]:
+        for payload in p.get("payloads", []):
+            url = payload.get("url", "")
+            if not url.startswith("https://"):
+                raise SystemExit("vsix 주소가 https가 아님: " + url)
+            sys.stdout.write(url); raise SystemExit
 raise SystemExit("패키지를 찾지 못함: " + sys.argv[2])
 PYEOF
 )"; then
